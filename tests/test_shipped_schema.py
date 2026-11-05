@@ -1,0 +1,324 @@
+"""The shipped schema itself: `config/schema.yaml` and the rules beside it.
+
+Tests of the format and the pipeline run against a frozen fixture, so that the
+shipped schema can change without rewriting them. This module is the one place
+that pins the shipped file: that it loads, that nothing in it is unconfirmed,
+that the database follows from it, and that a record built from the domain
+source's own example values can be written and read back.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from s2r.clarification import questions_for
+from s2r.config import load_settings
+from s2r.eval.rules import Rules, load_rules
+from s2r.persistence import Database
+from s2r.schema import Domain, extraction_model, load_domain, record_model
+from s2r.state.session import Draft
+
+RECORD_TYPES = [
+    "pflanzenschutz",
+    "duengung",
+    "bewaesserung",
+    "bonitur",
+    "pflanzung",
+    "ernte_verkauf",
+]
+MASTER_DATA = [
+    "felder",
+    "giesswagen",
+    "kulturen",
+    "pflanzenschutzmittel",
+    "duengemittel",
+    "benutzer",
+]
+TODAY = dt.date(2026, 10, 13)
+
+
+@pytest.fixture(scope="module")
+def domain() -> Domain:
+    return load_domain(load_settings().paths.schema_file)
+
+
+@pytest.fixture(scope="module")
+def rules() -> Rules:
+    return load_rules(Path("config/eval.yaml"))
+
+
+@pytest.fixture
+def database(domain: Domain, tmp_path: Path) -> Database:
+    return Database(tmp_path / "records.db", domain)
+
+
+@pytest.fixture
+def known(database: Database) -> Database:
+    """The test database with a few master-data rows, for this module only.
+
+    Test fixtures, not holding data: the shipped database stays empty until
+    the real carts, products and fertilizers are confirmed.
+    """
+    connection = sqlite3.connect(database.path)
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute(
+        "INSERT INTO felder (name, flaeche_m2) VALUES ('Testfeld', '100')"
+    )
+    connection.executemany(
+        "INSERT INTO giesswagen (name, aliase, feld, steuerung) "
+        "VALUES (?, ?, 1, 'gestuft')",
+        [(f"Wagen {n}", None) for n in range(1, 6)],
+    )
+    connection.executemany(
+        "INSERT INTO pflanzenschutzmittel (name, kategorie) VALUES (?, ?)",
+        [
+            ("Previcur", "Pflanzenschutzmittel"),
+            ("Zweites Mittel", "Pflanzenschutzmittel"),
+        ],
+    )
+    connection.execute(
+        "INSERT INTO duengemittel (name, aliase, art) "
+        "VALUES ('Stammlösung A', '[\"Stammlösung A\", \"Lösung A\"]', 'Stammlösung')"
+    )
+    connection.commit()
+    connection.close()
+    return database
+
+
+def test_it_declares_six_measures_and_six_master_tables(domain: Domain) -> None:
+    assert domain.record_type_ids == RECORD_TYPES
+    assert [table.id for table in domain.master_data] == MASTER_DATA
+
+
+def test_nothing_in_it_is_provisional(domain: Domain) -> None:
+    """What `s2r validate --strict` checks before an evaluation run."""
+    assert domain.provisional_fields() == []
+
+
+def test_every_measure_names_a_watering_cart(domain: Domain) -> None:
+    """The cart is the anchor: field, area and crops all follow from it."""
+    for record_type in domain.record_types:
+        assert "giesswagen" in record_type.required_field_names(), record_type.id
+
+
+def test_every_record_type_yields_its_models(domain: Domain) -> None:
+    for record_type in domain.record_types:
+        assert extraction_model(record_type).model_fields
+        assert record_model(record_type).model_fields
+
+
+def test_the_database_follows_from_the_schema(
+    database: Database, tmp_path: Path
+) -> None:
+    connection = sqlite3.connect(tmp_path / "records.db")
+    tables = {
+        name
+        for (name,) in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )
+    }
+    assert tables == {*RECORD_TYPES, *MASTER_DATA}
+    for table in tables:
+        assert connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone() == (0,)
+    connection.close()
+
+
+def test_irrigation_is_filled_out_by_declared_defaults(
+    domain: Domain, known: Database
+) -> None:
+    """ "Wagen 4 gegossen, 40 Prozent." — purpose and passes were not spoken."""
+    record_type = domain.record_type("bewaesserung")
+    draft = Draft(
+        record_type=record_type,
+        values={"giesswagen": "Wagen 4", "geschwindigkeit": "40"},
+    )
+    assert sorted(draft.apply_defaults(today=TODAY)) == [
+        "datum",
+        "durchgaenge",
+        "zweck",
+    ]
+    draft.match_names(known.entries)
+    assert draft.missing_required() == []
+    assert draft.validate() == []
+
+    known.insert_rows(record_type, draft.rows())
+    (row,) = known.fetch_all(record_type)
+    assert row["datum"] == "2026-10-13"
+    assert (row["giesswagen"], row["giesswagen_spoken"]) == (4, "Wagen 4")
+    assert row["zweck"] == "Gießen"
+    assert row["durchgaenge"] == 2
+    assert row["geschwindigkeit"] == "40"
+
+
+def test_a_plant_protection_record_writes_one_row_per_product(
+    domain: Domain, known: Database
+) -> None:
+    """ "Wagen 2, Previcur 0,15 Prozent gegen Pythium, Stufe 1." plus a second
+    product, to show the header is shared and the German decimal survives."""
+    record_type = domain.record_type("pflanzenschutz")
+    draft = Draft(
+        record_type=record_type,
+        values={
+            "giesswagen": "Wagen 2",
+            "schaderreger": "Pythium",
+            "geschwindigkeit": "1",
+        },
+        items=[
+            {"pflanzenschutzmittel": "Previcur", "menge": "0,15 %"},
+            {"pflanzenschutzmittel": "Zweites Mittel", "menge": "2 ml/L"},
+        ],
+    )
+    draft.apply_defaults(today=TODAY)
+    draft.match_names(known.entries)
+    assert draft.missing_required() == []
+    assert draft.validate() == []
+
+    known.insert_rows(record_type, draft.rows())
+    rows = {
+        row["pflanzenschutzmittel_spoken"]: row for row in known.fetch_all(record_type)
+    }
+    assert set(rows) == {"Previcur", "Zweites Mittel"}
+    assert rows["Previcur"]["pflanzenschutzmittel"] == 1
+    assert (rows["Previcur"]["menge"], rows["Previcur"]["menge_unit"]) == ("0.15", "%")
+    assert all(row["giesswagen"] == 2 for row in rows.values())
+
+
+def test_a_product_without_an_amount_is_asked_about(
+    domain: Domain, known: Database
+) -> None:
+    draft = Draft(
+        record_type=domain.record_type("pflanzenschutz"),
+        values={"giesswagen": "Wagen 2"},
+        items=[{"pflanzenschutzmittel": "Previcur"}],
+    )
+    draft.apply_defaults(today=TODAY)
+    draft.match_names(known.entries)
+    assert draft.missing_required() == ["menge"]
+
+
+def test_fertilisation_stores_the_ec_value_with_its_unit(
+    domain: Domain, known: Database
+) -> None:
+    """ "Wagen 1 mit Stammlösung A gedüngt, EC 1,8, zweimal drüber." """
+    record_type = domain.record_type("duengung")
+    draft = Draft(
+        record_type=record_type,
+        values={
+            "giesswagen": "Wagen 1",
+            "duengemittel": "Stammlösung A",
+            "ec": "1,8",
+            "durchgaenge": 2,
+        },
+    )
+    draft.apply_defaults(today=TODAY)
+    draft.match_names(known.entries)
+    assert draft.validate() == []
+
+    known.insert_rows(record_type, draft.rows())
+    (row,) = known.fetch_all(record_type)
+    assert (row["ec"], row["ec_unit"]) == ("1.8", "mS/cm")
+    assert (row["duengemittel"], row["duengemittel_spoken"]) == (1, "Stammlösung A")
+
+
+def test_irrigation_needs_a_speed_or_a_water_rate(
+    domain: Domain, known: Database
+) -> None:
+    """ "Wagen 4 gegossen." names a cart and nothing about how."""
+    record_type = domain.record_type("bewaesserung")
+    draft = Draft(record_type=record_type, values={"giesswagen": "Wagen 4"})
+    draft.apply_defaults(today=TODAY)
+    draft.match_names(known.entries)
+    assert draft.missing_required() == ["geschwindigkeit", "wassermenge"]
+    (question,) = questions_for(record_type, draft.missing_required())
+    assert question.text == "Welche Geschwindigkeit oder welche Wassermenge?"
+
+    draft.values["wassermenge"] = "2 L/m²"
+    assert draft.missing_required() == []
+
+
+def test_fertilisation_needs_an_ec_value_or_a_concentration(
+    domain: Domain, known: Database
+) -> None:
+    record_type = domain.record_type("duengung")
+    draft = Draft(
+        record_type=record_type,
+        values={"giesswagen": "Wagen 1", "duengemittel": "Lösung A"},  # an alias
+    )
+    draft.apply_defaults(today=TODAY)
+    draft.match_names(known.entries)
+    assert draft.missing_required() == ["ec", "konzentration"]
+
+    draft.values["konzentration"] = "2 g/L"
+    assert draft.missing_required() == []
+    assert draft.validate() == []
+
+
+def test_a_count_without_its_unit_is_asked_for_the_unit(domain: Domain) -> None:
+    """ "Basilikum Genovese ausgesät, 40, unter Wagen 5." — forty of what?"""
+    record_type = domain.record_type("pflanzung")
+    draft = Draft(
+        record_type=record_type,
+        values={"giesswagen": "Wagen 5", "sorte": "Basilikum Genovese", "menge": "40"},
+    )
+    draft.apply_defaults(today=TODAY)
+    assert draft.awaiting_unit() == ["menge"]
+    (question,) = questions_for(record_type, ["menge"], draft.awaiting_unit())
+    assert question.field_name == "menge"
+    assert question.text.endswith("(Platten | Töpfe | Pflanzen)")
+
+
+def test_cleared_is_a_yes_or_no_column(domain: Domain, known: Database) -> None:
+    """ "Wagen 2 abgeräumt, 300 Töpfe an den Großmarkt." """
+    record_type = domain.record_type("ernte_verkauf")
+    draft = Draft(
+        record_type=record_type,
+        values={
+            "giesswagen": "Wagen 2",
+            "menge": "300 Töpfe",
+            "kunde": "Großmarkt",
+            "abgeraeumt": True,
+        },
+    )
+    draft.apply_defaults(today=TODAY)
+    draft.match_names(known.entries)
+    assert draft.validate() == []
+
+    known.insert_rows(record_type, draft.rows())
+    (row,) = known.fetch_all(record_type)
+    assert row["abgeraeumt"] == 1
+    assert (row["menge"], row["menge_unit"]) == ("300", "Töpfe")
+
+
+# --- the scoring rules beside it -------------------------------------------
+
+
+def test_every_declared_unit_is_known_to_the_shipped_rules(
+    domain: Domain, rules: Rules
+) -> None:
+    unknown = [
+        f"{rt.id}.{f.name} ({f.unit})"
+        for rt in domain.record_types
+        for f in rt.all_fields
+        if f.unit and rules.canonical_unit(f.unit) is None
+    ]
+    assert not unknown, f"units missing from config/eval.yaml: {unknown}"
+
+
+def test_the_shipped_rules_name_only_fields_that_exist(
+    domain: Domain, rules: Rules
+) -> None:
+    declared = {
+        f"{rt.id}.{f.name}" for rt in domain.record_types for f in rt.all_fields
+    }
+    names = {f.name for rt in domain.record_types for f in rt.all_fields}
+
+    grouped = {path for group in rules.report_groups.values() for path in group.fields}
+    assert grouped <= declared, f"unknown report-group fields: {grouped - declared}"
+
+    exact = {path.removeprefix("*.") for path in rules.exact_only}
+    assert exact <= names | declared, f"unknown exact_only fields: {exact - names}"
+    assert set(rules.enum_lexicon) <= names

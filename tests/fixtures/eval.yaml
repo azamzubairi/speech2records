@@ -1,0 +1,170 @@
+# FROZEN TEST FIXTURE: the evaluation rules that belong to the frozen
+# five-record-type schema beside this file. Do not edit it to follow the
+# shipped `config/eval.yaml`.
+
+# s2r evaluation rules — what counts as a correct answer.
+#
+# This file is the machine-readable half of `docs/annotation-guide.md` §2 and
+# §3. The same rules are applied to the gold value and to the system's output,
+# so nothing here can favour one side. `s2r rules` prints it as a table; that
+# printout is the thesis's normalisation appendix.
+#
+# Two things follow from the project's one-way dependency and are not optional:
+#
+#   * Every German word in the evaluation lives HERE, not in `src/s2r/eval/`.
+#     The scorer dispatches on the declared field type and knows nothing else.
+#     A second domain brings its own copy of this file and changes no code.
+#   * Rules are fixed BEFORE results exist. A rule chosen after seeing which
+#     values failed is not a rule, it is a result being edited. Bump `version`
+#     and re-run everything rather than adjusting one quietly.
+
+version: "1"
+
+# ---------------------------------------------------------------------------
+# Plain strings
+# ---------------------------------------------------------------------------
+string:
+  casefold: true
+  collapse_whitespace: true
+  strip_punctuation: ".,;:!?"
+
+  # Diacritics are NOT folded. "Grünkohl" and "Grunkohl" stay different
+  # strings: a dropped umlaut is a transcription error, not a spelling variant,
+  # and folding them would credit the recogniser for output it did not produce.
+  #
+  # Note what `casefold: true` does anyway, because it surprises people: Unicode
+  # case folding maps ß to ss, so "Gießwagen" and "Giesswagen" DO compare equal.
+  # That is the right answer — the two spellings are interchangeable in German
+  # and Swiss usage has only the second — but it follows from casefold rather
+  # than from a rule written here, so it is stated and pinned by a test.
+  fold_diacritics: false
+
+# ---------------------------------------------------------------------------
+# Quantities — value plus unit, compared as one thing
+# ---------------------------------------------------------------------------
+quantity:
+  # A bare number counts as the field's declared unit. "Aufwandmenge zwei" on a
+  # field declared l/ha is 2 l/ha. This matches what the pipeline already writes
+  # to the database, and scoring it wrong would punish the system for a
+  # convention the speaker is using correctly.
+  missing_unit: assume_declared
+
+  # No tolerance. 0,1% is not 0,11%. These are dosages.
+  numeric_tolerance: "0"
+
+# Canonical unit <- every spoken or written form that means it.
+units:
+  "l/ha":   ["l/ha", "Liter pro Hektar", "Liter/Hektar", "ltr/ha", "l pro ha"]
+  "l/min":  ["l/min", "Liter pro Minute", "Liter/Minute", "l pro min"]
+  "kg/ha":  ["kg/ha", "Kilo pro Hektar", "Kilogramm pro Hektar", "kg pro ha"]
+  "%":      ["%", "Prozent", "prozent"]
+  "Tage":   ["Tage", "Tag", "d"]
+  "kg":     ["kg", "Kilo", "Kilogramm"]
+  "Stück":  ["Stück", "Stk", "Stk.", "St."]
+  "l":      ["l", "Liter", "ltr"]
+
+# Exact rational conversions only, never lossy ones.
+unit_conversions:
+  "ml/ha": { to: "l/ha", factor: "0.001" }
+  "g/ha":  { to: "kg/ha", factor: "0.001" }
+
+# ---------------------------------------------------------------------------
+# Dates — resolved against the utterance's `spoken_on`
+# ---------------------------------------------------------------------------
+date:
+  relative:
+    "heute": 0
+    "heute morgen": 0
+    "heute früh": 0
+    "gestern": -1
+    "vorgestern": -2
+
+# ---------------------------------------------------------------------------
+# Lists
+# ---------------------------------------------------------------------------
+string_list:
+  ordered: false          # "Beet drei und vier" == ["Beet 4", "Beet 3"]
+  ignore_duplicates: true
+
+# ---------------------------------------------------------------------------
+# Enumerations — spoken phrase to declared value
+#
+# Keyed by field name, so a second domain's file replaces this block wholesale.
+# Only what is listed here is accepted; there is no fuzzy matching.
+# ---------------------------------------------------------------------------
+enum_lexicon:
+  qualitaetsklasse:
+    "I":  ["Klasse 1", "Klasse eins", "Handelsklasse 1", "Handelsklasse eins", "erste Klasse"]
+    "II": ["Klasse 2", "Klasse zwei", "Handelsklasse 2", "Handelsklasse zwei"]
+    "Extra": ["Extra", "Extraklasse", "Klasse Extra"]
+  ausbringungsart:
+    "Nebel":  ["Nebler", "Neblern", "vernebelt", "über die Nebler"]
+    "Düse":   ["Düsen", "über die Düsen", "gespritzt"]
+    "Gießen": ["gegossen", "angegossen"]
+    "Streuen": ["gestreut", "ausgestreut"]
+    "Bewässerung": ["über die Bewässerung", "über die Beregnung"]
+    "Blattdüngung": ["über das Blatt", "Blattdünger"]
+
+# ---------------------------------------------------------------------------
+# Fields where NO normalisation is permitted
+#
+# A plant-protection product name is an identity, not a description. A different
+# product has a different active substance, a different authorised dose and a
+# different pre-harvest interval, and the record exists to prove which one was
+# applied. "Previcure" is not "Previcur". Accepting a near-miss would report the
+# system as accurate on exactly the field where being approximately right is
+# worth nothing.
+#
+# `*.` matches the field in every record type that declares it.
+# ---------------------------------------------------------------------------
+exact_only:
+  - "*.pflanzenschutzmittel"
+  - "*.duengemittel"
+
+# ---------------------------------------------------------------------------
+# Transcription scoring (E1 only)
+# ---------------------------------------------------------------------------
+transcript:
+  casefold: true
+  strip_punctuation: true
+
+  # The gold transcript is written verbatim, with numbers as words, because
+  # that is what was spoken. Whisper emits a mix, so both sides are normalised
+  # to one numeric form before comparison rather than the annotator converting
+  # several hundred utterances by hand.
+  numbers: words
+
+  # Removed from BOTH sides. Keeping them in the reference means the corpus can
+  # be re-scored with fillers counted if that ever becomes interesting.
+  fillers: ["äh", "ähm", "öh", "hm", "also", "ja", "halt", "eben", "so"]
+
+  # Domain terms cost more than articles: a mis-transcribed product name or
+  # dosage propagates into a legally-required record, a dropped "der" does not.
+  #
+  # The term list is DERIVED from the schema — `vocabulary` plus every field's
+  # `vocab_hints` — never hand-picked. That makes it provably prior to the
+  # results, which a list chosen after seeing which words failed would not be.
+  weighted_terms:
+    source: schema
+    weight: 5.0
+    default_weight: 1.0
+
+# ---------------------------------------------------------------------------
+# Reporting groups
+#
+# Declared here rather than in code, because naming a record type inside
+# `src/s2r/eval/` would break the one-way dependency the portability claim
+# rests on — and the test that scans the core for schema vocabulary would
+# correctly go red.
+# ---------------------------------------------------------------------------
+report_groups:
+  statutory:
+    label: "Statutory plant-protection fields (EU Reg. (EC) No 1107/2009)"
+    fields:
+      - pflanzenschutz.datum
+      - pflanzenschutz.pflanzenschutzmittel
+      - pflanzenschutz.aufwandmenge
+      - pflanzenschutz.konzentration
+      - pflanzenschutz.kultur
+      - pflanzenschutz.beete
+      - pflanzenschutz.wartezeit

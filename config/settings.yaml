@@ -1,0 +1,56 @@
+# s2r settings — every tunable in one place.
+#
+# Precedence, lowest to highest:  this file  <  environment variable  <  CLI flag.
+# Any key can be overridden from the environment as S2R_<SECTION>_<KEY>,
+# e.g.  S2R_LLM_MODEL=qwen3.5:9b   or   S2R_WHISPER_DEVICE=cpu.
+# A different settings file can be chosen with  S2R_SETTINGS=path/to/file.yaml
+# or  s2r --settings path/to/file.yaml.
+
+paths:
+  schema_file: config/schema.yaml   # record types, fields, vocabulary — defines what is documented
+  prompts_dir: prompts              # agent instructions + user-facing messages, one file each
+  data_dir: data                    # audio captures, the capture index, records.db
+  gold_dir: data/gold               # gold annotations, one directory per evaluation split
+
+llm:
+  model: qwen3.5:9b                 # Ollama model tag. A sized tag names one fixed set of weights;
+                                    # ":latest" is a moving pointer and unsafe for reproducible runs.
+  base_url: http://localhost:11434
+  temperature: 0.0                  # 0 for reproducible output. The model ships with 1.0.
+  seed: 0
+  max_tokens: 2048
+  reasoning_effort: none            # Must stay "none" for qwen3.5. With thinking enabled a structured-output
+                                    # request spends its whole budget reasoning and returns nothing.
+  output_retries: 3                 # How often an agent may be asked to fix invalid JSON before giving up.
+  request_timeout_s: 120
+  health_timeout_s: 5               # Used by `s2r doctor` when probing the server.
+  keep_alive: 30m                   # How long Ollama holds the model in memory after a request. The server
+                                    # default is 5m, so an interactive session pays a full model load (~34 s
+                                    # measured, 9B on GPU) every time the speaker pauses to think. Applied by
+                                    # preloading over Ollama's native endpoint: the OpenAI-compatible /v1 path
+                                    # accepts keep_alive and silently ignores it (verified).
+  load_timeout_s: 300               # Budget for that first load. Cold weights off disk are far slower than a
+                                    # reload from the page cache, so this is generous on purpose.
+
+whisper:
+  model: large-v3-turbo             # faster-whisper model name. Downloads on first use (~1.5 GB).
+  device: auto                      # auto | cuda | cpu
+  compute_type: float16             # float16 needs a GPU; int8 for CPU. Changing this CHANGES TRANSCRIPTS —
+                                    # never mix compute types inside one evaluation.
+  beam_size: 5
+  vad_filter: true                  # Drop silence before transcribing.
+  silence_peak: 0.01                # A recording whose peak amplitude (0-1) stays below this is treated as
+                                    # silent and is not transcribed. 0.01 is -40 dBFS; speech peaks far above it.
+  sample_rate: 16000                # What Whisper expects. Audio is resampled to this. Leave it.
+
+routing:
+  min_confidence: 0.5               # Below this the router is not believed: the speaker is asked which record
+                                    # type it is, rather than extraction running against a guessed schema.
+  abstain_token: unknown            # The id the router returns when the utterance fits no record type.
+  name_token_min_length: 4          # When the speaker answers "which record type?", only words at least this
+                                    # long are matched against the declared ids and labels. Shorter words in a
+                                    # label are articles and conjunctions and would match any sentence.
+
+ui:
+  port: 7860
+  records_shown: 25                 # Rows listed per record type in the web interface.

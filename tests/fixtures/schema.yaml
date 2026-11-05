@@ -1,0 +1,564 @@
+# FROZEN TEST FIXTURE: the five-record-type schema, version 0.1.0.
+#
+# Tests of the schema format and of the pipeline run against this copy, so
+# the shipped `config/schema.yaml` can change without rewriting them. Do not
+# edit it to follow the shipped schema.
+
+# s2r schema — defines everything the system knows about what is being documented.
+#
+# The database tables, the extraction models, the clarification questions and
+# the speech-recognition vocabulary are all derived from this file at startup.
+# To adapt the framework to a new project, this is the file you edit.
+#
+# Top level
+#   name          identifier, snake_case
+#   version       stamped onto every stored row, so schema changes stay explainable
+#   language      language of the *speech*, e.g. de. Selects prompts/messages/<language>.yaml
+#   description   free text
+#   asr_prompt    one natural-sounding sentence in the speech language that uses the
+#                 domain's vocabulary; biases the transcriber. Prose, not a word list.
+#   vocabulary    terms the transcriber would otherwise misspell; keep it tight
+#   messages      optional: override any key from prompts/messages/<language>.yaml
+#   record_types  one entry per kind of record (= one database table)
+#
+# Record type
+#   id                snake_case; becomes the table name
+#   label             display name
+#   description       used to ROUTE an utterance. Write it to discriminate against the
+#                     other record types, not just to describe this one.
+#   routing_examples  short utterances that belong here; also run by `s2r selftest`
+#   fields            list, see below
+#   repeat            optional repeating detail group: { name, label, separator_hints, fields }
+#                     for records where one utterance yields several rows sharing a header
+#
+# Field
+#   name          snake_case; becomes the column name
+#   label         display name, used in clarification questions
+#   type          string | integer | decimal | date | quantity | enum | string_list
+#   required      true  → asked for when missing. Optional fields are never asked about.
+#   unit          quantity only: expected unit, e.g. l/ha. Stored in a <name>_unit column.
+#   enum_values   enum only
+#   description   guidance for the extraction model. Short and positive works best;
+#                 describing two fields in terms of each other makes the model fuse them.
+#   clarify       the question to ask when missing; a generic one is generated otherwise
+#   default       "today" or a literal; applied by code after extraction, never by the model
+#   vocab_hints   phrases to prime the transcriber with WHILE this field is being asked for
+#   provisional   true → not yet confirmed with the domain source; `s2r validate --strict` fails
+
+
+name: horticulture
+version: "0.1.0"
+language: de
+
+description: >
+  Horticultural work records for a nursery: watering, plant protection,
+  potting, fertilising and harvest. Adopted from the record types of the
+  predecessor documentation tool.
+
+# Base prompt for the ASR stage. Deliberately a natural-sounding sentence rather
+# than a term list: a word-salad prompt primes vocabulary but also encourages
+# Whisper to hallucinate those tokens when they were not spoken.
+asr_prompt: >
+  Protokoll der Gartenbauarbeiten. Heute Morgen habe ich Beet drei mit dem
+  Gießwagen zwei auf Geschwindigkeitsstufe zwei gewässert, Volumenstrom zwölf
+  Liter pro Minute. Anschließend Previcur mit einer Konzentration von null
+  Komma eins Prozent über die Düsen ausgebracht, Wartezeit drei Tage.
+
+vocabulary:
+  # Domain terms used to bias the ASR stage. One term per line; '#' starts a
+  # comment. These are terms Whisper would otherwise misspell or normalise away —
+  # product names, equipment nouns, and the spoken forms of German decimals.
+  #
+  # Keep this list tight. Every entry raises the chance of the term being
+  # hallucinated when it was not spoken, so a term earns its place only if it has
+  # actually been misrecognised.
+
+  # Equipment
+  - Gießwagen
+  - Nebler
+  - Düsen
+  - Volumenstrom
+  - Geschwindigkeitsstufe
+
+  # Plant protection products
+  - Previcur
+  - Movento
+
+  # Fertilisers
+  - Blaukorn
+  - Flüssigdünger
+  - Volldünger
+
+  # Substrates and containers
+  - Einheitserde
+  - Torfkultursubstrat
+  - Topfgröße
+  - Steckling
+  - Stecklinge
+
+  # Crops
+  - Tomaten
+  - Gurken
+  - Salat
+
+  # Record vocabulary
+  - Aufwandmenge
+  - Konzentration
+  - Wartezeit
+  - Handelsklasse
+  - Qualitätsklasse
+  - Beet
+  - Abschnitt
+
+  # Spoken decimals — the German decimal comma is where dosage errors originate
+  - null Komma eins Prozent
+  - null Komma null fünf Prozent
+  - null Komma zwei Prozent
+  - Liter pro Hektar
+  - Liter pro Minute
+  - Kilo pro Hektar
+
+record_types:
+
+- id: bewaesserung
+  label: "Bewässerung (Gießen)"
+
+  description: >
+    Wässern von Beeten oder Abschnitten, typischerweise mit einem Gießwagen.
+    Kennzeichen sind Gießwagen, Geschwindigkeitsstufe und Volumenstrom.
+    Es wird ausschließlich Wasser ausgebracht — sobald ein Mittel, ein Dünger
+    oder eine Konzentration genannt wird, ist es Pflanzenschutz oder Düngung,
+    nicht Bewässerung.
+
+  routing_examples:
+    - "Heute Morgen Beet drei mit dem Gießwagen gewässert, Stufe zwei."
+    - "Gießwagen zwei, Abschnitt fünf und sechs, Geschwindigkeitsstufe drei, zwölf Liter pro Minute."
+    - "Beet sieben gegossen, Volumenstrom acht Liter pro Minute, Stufe eins."
+    - "Die linke Hälfte mit halber Geschwindigkeit gewässert."
+
+  fields:
+    - name: datum
+      label: "Datum"
+      type: date
+      required: true
+      default: today
+      description: "Tag der Bewässerung."
+      vocab_hints: ["heute", "gestern", "vorgestern"]
+
+    - name: giesswagen
+      label: "Gießwagen"
+      type: string
+      required: true
+      description: >
+        Bezeichnung des Gießwagens. Das vom Sprecher genannte Substantiv
+        beibehalten und nicht ersetzen: "Gießwagen 2" bleibt "Gießwagen 2",
+        "Feld 9" bleibt "Feld 9". Gießwagen und Feld sind verschiedene Dinge.
+      clarify: "Mit welchem Gießwagen?"
+      vocab_hints: ["Gießwagen", "Gießwagen zwei", "Gießwagen zwölf"]
+
+    - name: beete
+      label: "Beete/Abschnitte"
+      type: string_list
+      required: true
+      description: >
+        Die bewässerten Beete oder Abschnitte, als Liste. Auch Bereichsangaben
+        wie "links", "rechts" oder "alle" sind zulässig.
+      clarify: "Welche Beete oder Abschnitte?"
+      vocab_hints: ["Beet", "Abschnitt", "linke Hälfte", "rechte Hälfte", "alle Beete"]
+
+    - name: geschwindigkeitsstufe
+      label: "Geschwindigkeitsstufe"
+      type: integer
+      required: true
+      description: "Fahrstufe des Gießwagens als ganze Zahl."
+      clarify: "Auf welcher Geschwindigkeitsstufe?"
+      vocab_hints: ["Stufe", "Geschwindigkeitsstufe", "halbe Geschwindigkeit"]
+
+    - name: volumenstrom
+      label: "Volumenstrom"
+      type: quantity
+      unit: "l/min"
+      required: true
+      description: "Ausgebrachte Wassermenge pro Zeit."
+      clarify: "Welcher Volumenstrom?"
+      vocab_hints: ["Liter pro Minute", "Volumenstrom"]
+
+    - name: bemerkung
+      label: "Bemerkung"
+      type: string
+      required: false
+      description: "Freitextbemerkung. Nur füllen, wenn ausdrücklich gesagt."
+
+    - name: durchgefuehrt_von
+      label: "durchgeführt von"
+      type: string
+      required: false
+      description: "Wer die Arbeit ausgeführt hat. Nur füllen, wenn genannt."
+
+- id: duengung
+  label: "Düngung"
+
+  description: >
+    Ausbringen eines Düngemittels auf eine Kultur. Kennzeichen ist ein benanntes
+    Düngemittel und eine Aufwandmenge. Abzugrenzen vom Pflanzenschutz: dort wird
+    ein Mittel gegen Schädlinge oder Krankheiten ausgebracht und eine Wartezeit
+    genannt, hier ein Nährstoffdünger ohne Wartezeit.
+
+  routing_examples:
+    - "Heute Blaukorn auf Beet drei gestreut, zwei Kilo pro Hektar."
+    - "Flüssigdünger über die Bewässerung gegeben, Konzentration null Komma zwei Prozent, Kultur Tomaten."
+    - "Gestern die Gurken gedüngt, Aufwandmenge drei Liter pro Hektar."
+
+  fields:
+    - name: datum
+      label: "Datum"
+      type: date
+      required: true
+      default: today
+      description: "Tag der Ausbringung."
+      vocab_hints: ["heute", "gestern", "vorgestern"]
+
+    - name: duengemittel
+      label: "Düngemittel"
+      type: string
+      required: true
+      description: "Handelsname oder Bezeichnung des Düngemittels, so wie genannt."
+      clarify: "Welches Düngemittel wurde ausgebracht?"
+      vocab_hints: ["Düngemittel", "Blaukorn", "Flüssigdünger", "Volldünger"]
+
+    - name: aufwandmenge
+      label: "Aufwandmenge"
+      type: quantity
+      unit: "kg/ha"
+      required: true
+      description: "Ausgebrachte Menge je Fläche."
+      clarify: "Welche Aufwandmenge?"
+      vocab_hints: ["Kilo pro Hektar", "Liter pro Hektar", "Aufwandmenge"]
+
+    - name: konzentration
+      label: "Konzentration"
+      type: quantity
+      unit: "%"
+      required: true
+      description: >
+        Konzentration der Düngerlösung. Das deutsche Dezimalkomma beibehalten,
+        z. B. "0,2%".
+      clarify: "Welche Konzentration?"
+      vocab_hints: ["Konzentration", "null Komma zwei Prozent", "Prozent"]
+
+    - name: beete
+      label: "Beete/Abschnitte"
+      type: string_list
+      required: true
+      description: "Die gedüngten Beete oder Abschnitte, als Liste."
+      clarify: "Welche Beete oder Abschnitte wurden gedüngt?"
+      vocab_hints: ["Beet", "Abschnitt", "linke Hälfte", "rechte Hälfte", "alle Beete"]
+
+    - name: kultur
+      label: "Kultur"
+      type: string
+      required: true
+      description: "Die gedüngte Kultur oder Sorte."
+      clarify: "Welche Kultur wurde gedüngt?"
+      vocab_hints: ["Kultur", "Tomaten", "Gurken", "Salat"]
+
+    # PROVISIONAL -- these enum values are not confirmed. Those below are inferred
+    # from the predecessor prototype and from how the Bewässerung and
+    # Pflanzenschutz records describe delivery. Confirm before this leaves draft.
+    - name: ausbringungsart
+      label: "Ausbringungsart"
+      type: enum
+      enum_values: ["Streuen", "Gießen", "Bewässerung", "Blattdüngung"]
+      required: true
+      provisional: true
+      description: "Art der Ausbringung des Düngemittels."
+      clarify: "Wie wurde der Dünger ausgebracht?"
+      vocab_hints: ["gestreut", "gegossen", "über die Bewässerung", "Blattdüngung"]
+
+    - name: bemerkung
+      label: "Bemerkung"
+      type: string
+      required: false
+      description: "Freitextbemerkung. Nur füllen, wenn ausdrücklich gesagt."
+
+    - name: durchgefuehrt_von
+      label: "durchgeführt von"
+      type: string
+      required: false
+      description: "Wer die Arbeit ausgeführt hat. Nur füllen, wenn genannt."
+
+  # On Menge/Einheit: the source schema separates these into two fields, which sits
+  # awkwardly with the `quantity` type. Resolved by modelling it as one `quantity`
+  # here -- so it stays whole wherever it is spoken and checked -- and flattening it
+  # back into two columns on write.
+
+- id: ernte
+  label: "Ernte"
+
+  description: >
+    Abernten einer Kultur. Kennzeichen sind eine geerntete Menge mit Einheit und
+    eine Qualitätsklasse. Abzugrenzen von Topfen & Stecken: dort werden Pflanzen
+    gesetzt, hier werden sie abgenommen.
+
+  routing_examples:
+    - "Heute vierhundert Kilo Tomaten von Beet zwei geerntet, Klasse eins."
+    - "Zweihundert Stück Salat abgeerntet, Handelsklasse zwei."
+    - "Gestern Gurken geerntet, achtzig Kilo, Beet fünf."
+
+  fields:
+    - name: datum
+      label: "Datum"
+      type: date
+      required: true
+      default: today
+      description: "Tag der Ernte."
+      vocab_hints: ["heute", "gestern", "vorgestern"]
+
+    - name: kultur_sorte
+      label: "Kultur/Sorte"
+      type: string
+      required: true
+      description: "Geerntete Kultur beziehungsweise Sorte."
+      clarify: "Welche Kultur oder Sorte wurde geerntet?"
+      vocab_hints: ["Kultur", "Sorte", "Tomaten", "Gurken", "Salat"]
+
+    - name: menge
+      label: "Menge"
+      type: quantity
+      unit: "kg"
+      required: true
+      description: >
+        Geerntete Menge mit Einheit, z. B. "400 kg", "200 Stück". Wert und
+        Einheit gehören zusammen und werden gemeinsam erfasst.
+      clarify: "Welche Menge wurde geerntet?"
+      vocab_hints: ["Kilo", "Kilogramm", "Stück", "Kisten", "Steigen"]
+
+    - name: beete
+      label: "Beete/Abschnitte"
+      type: string_list
+      required: true
+      description: "Die abgeernteten Beete oder Abschnitte, als Liste."
+      clarify: "Von welchen Beeten oder Abschnitten?"
+      vocab_hints: ["Beet", "Abschnitt", "alle Beete"]
+
+    # PROVISIONAL -- these enum values are not confirmed. Those below follow the EU
+    # marketing standards for fruit and vegetables (Extra / I / II), which is the
+    # most likely source, but must be confirmed before this leaves draft.
+    - name: qualitaetsklasse
+      label: "Qualitätsklasse"
+      type: enum
+      enum_values: ["Extra", "I", "II"]
+      required: true
+      provisional: true
+      description: >
+        Handelsklasse der Ernte. "Klasse eins"/"Handelsklasse eins" bedeutet "I",
+        "Klasse zwei" bedeutet "II".
+      clarify: "Welche Qualitätsklasse?"
+      vocab_hints: ["Klasse eins", "Klasse zwei", "Handelsklasse", "Extra"]
+
+    - name: bemerkung
+      label: "Bemerkung"
+      type: string
+      required: false
+      description: "Freitextbemerkung. Nur füllen, wenn ausdrücklich gesagt."
+
+    - name: durchgefuehrt_von
+      label: "durchgeführt von"
+      type: string
+      required: false
+      description: "Wer die Arbeit ausgeführt hat. Nur füllen, wenn genannt."
+
+  # Statutorily sensitive: EU Reg. (EC) No 1107/2009 requires product, time,
+  # quantity, treated area and crop to be retained for three years. Every one of
+  # those is a required field below. Extraction errors here are the
+  # highest-severity class in evaluation.
+
+- id: pflanzenschutz
+  label: "Pflanzenschutz"
+
+  description: >
+    Ausbringen eines Pflanzenschutzmittels auf eine Kultur. Kennzeichen sind ein
+    benanntes Pflanzenschutzmittel, eine Aufwandmenge oder Konzentration und eine
+    Wartezeit. Abzugrenzen von der Düngung: dort wird ein Düngemittel
+    ausgebracht, hier ein Pflanzenschutzmittel gegen Schädlinge oder Krankheiten.
+
+  routing_examples:
+    - "Heute Previcur auf Beet vier gespritzt, Konzentration null Komma eins Prozent, Wartezeit drei Tage."
+    - "Movento über die Nebler ausgebracht, Aufwandmenge zwei Liter pro Hektar, Kultur Tomaten."
+    - "Gestern um vierzehn Uhr die rechte Hälfte mit Previcur behandelt."
+    - "Pflanzenschutzmittel auf die Gurken, null Komma null fünf Prozent, sieben Tage Wartezeit."
+
+  fields:
+    - name: datum
+      label: "Datum"
+      type: date
+      required: true
+      default: today
+      description: "Tag der Ausbringung."
+      vocab_hints: ["heute", "gestern", "vorgestern"]
+
+    - name: pflanzenschutzmittel
+      label: "Pflanzenschutzmittel"
+      type: string
+      required: true
+      description: >
+        Handelsname des ausgebrachten Pflanzenschutzmittels, so wie genannt.
+      clarify: "Welches Pflanzenschutzmittel wurde ausgebracht?"
+      vocab_hints: ["Previcur", "Movento", "Pflanzenschutzmittel"]
+
+    - name: aufwandmenge
+      label: "Aufwandmenge"
+      type: quantity
+      unit: "l/ha"
+      required: true
+      description: >
+        Menge je Fläche, z. B. "2 l/ha". Nur bei Flächeneinheit, sonst null.
+      clarify: "Welche Aufwandmenge in Liter pro Hektar?"
+      vocab_hints: ["Liter pro Hektar", "Aufwandmenge", "Milliliter pro Hektar"]
+
+    - name: konzentration
+      label: "Konzentration"
+      type: quantity
+      unit: "%"
+      required: true
+      description: >
+        Prozentangabe der Spritzbrühe. Ausgeschriebene Zahlwörter in Ziffern
+        umsetzen: "null Komma eins Prozent" -> "0,1%",
+        "null Komma null fünf Prozent" -> "0,05%".
+      clarify: "Welche Konzentration in Prozent?"
+      vocab_hints:
+        - "Konzentration"
+        - "null Komma eins Prozent"
+        - "null Komma null fünf Prozent"
+        - "Prozent"
+
+    - name: beete
+      label: "Beete/Abschnitte"
+      type: string_list
+      required: true
+      description: >
+        Ortsangaben, z. B. ["Beet 4"], ["Abschnitt 5"], ["links"].
+      clarify: "Welche Beete oder Abschnitte wurden behandelt?"
+      vocab_hints: ["Beet", "Abschnitt", "linke Hälfte", "rechte Hälfte", "alle Beete"]
+
+    - name: kultur
+      label: "Kultur"
+      type: string
+      required: true
+      description: >
+        Pflanzenart, z. B. "Tomaten". Ein Beet ist keine Kultur, sonst null.
+      clarify: "Welche Kultur wurde behandelt?"
+      vocab_hints: ["Kultur", "Tomaten", "Gurken", "Salat"]
+
+    - name: wartezeit
+      label: "Wartezeit"
+      type: quantity
+      unit: "Tage"
+      required: true
+      description: "Wartezeit bis zur Ernte, in Tagen."
+      clarify: "Wie lang ist die Wartezeit?"
+      vocab_hints: ["Wartezeit", "Tage", "drei Tage", "sieben Tage"]
+
+    # PROVISIONAL -- not in the source schema, but the predecessor prototype
+    # recorded it and the values below are the ones it used. Confirm the field and
+    # its values with the domain source before this leaves draft.
+    - name: ausbringungsart
+      label: "Ausbringungsart"
+      type: enum
+      enum_values: ["Nebel", "Düse"]
+      required: false
+      provisional: true
+      description: >
+        Nur wenn ausdrücklich genannt, sonst null. "Nebler" -> "Nebel",
+        "Düsen" -> "Düse".
+      clarify: "Wurde über Nebel oder Düse ausgebracht?"
+      vocab_hints: ["Nebler", "Neblern", "Düsen", "Nebel", "Düse"]
+
+    - name: bemerkung
+      label: "Bemerkung"
+      type: string
+      required: false
+      description: "Freitextbemerkung. Nur füllen, wenn ausdrücklich gesagt."
+
+    - name: durchgefuehrt_von
+      label: "durchgeführt von"
+      type: string
+      required: false
+      description: "Wer die Arbeit ausgeführt hat. Nur füllen, wenn genannt."
+
+- id: topfen_stecken
+  label: "Topfen & Stecken (Kulturführung)"
+
+  description: >
+    Eintopfen oder Stecken von Jungpflanzen. Kennzeichen sind eine Stückzahl,
+    ein Substrat und eine Topfgröße. Abzugrenzen von der Ernte: hier werden
+    Pflanzen gesetzt, dort werden sie abgenommen.
+
+  routing_examples:
+    - "Heute dreihundert Tomaten in Zwölfer-Töpfe getopft, Substrat Einheitserde."
+    - "Fünfhundert Stecklinge gesteckt auf Beet zwei, Topfgröße elf Zentimeter."
+    - "Zweihundert Gurken eingetopft, Substrat Torfkultursubstrat, Beet vier."
+
+  fields:
+    - name: datum
+      label: "Datum"
+      type: date
+      required: true
+      default: today
+      description: "Tag der Arbeit."
+      vocab_hints: ["heute", "gestern", "vorgestern"]
+
+    - name: kultur_sorte
+      label: "Kultur/Sorte"
+      type: string
+      required: true
+      description: "Getopfte oder gesteckte Kultur beziehungsweise Sorte."
+      clarify: "Welche Kultur oder Sorte?"
+      vocab_hints: ["Kultur", "Sorte", "Tomaten", "Gurken", "Stecklinge"]
+
+    - name: menge
+      label: "Menge"
+      type: quantity
+      unit: "Stück"
+      required: true
+      description: "Anzahl der getopften oder gesteckten Pflanzen."
+      clarify: "Wie viele Pflanzen?"
+      vocab_hints: ["Stück", "Pflanzen", "dreihundert", "fünfhundert"]
+
+    - name: substrat_typ
+      label: "Substrat-Typ"
+      type: string
+      required: true
+      description: "Verwendetes Substrat."
+      clarify: "Welches Substrat wurde verwendet?"
+      vocab_hints: ["Substrat", "Einheitserde", "Torfkultursubstrat"]
+
+    - name: topfgroesse
+      label: "Topfgröße"
+      type: string
+      required: true
+      description: >
+        Topfgröße, so wie genannt, z. B. "12er", "11 cm". Als Text übernehmen,
+        da Größen sowohl als Zahl als auch als Bezeichnung genannt werden.
+      clarify: "Welche Topfgröße?"
+      vocab_hints: ["Topfgröße", "Zwölfer", "elf Zentimeter", "Neuner"]
+
+    - name: beete
+      label: "Beete/Abschnitte"
+      type: string_list
+      required: true
+      description: "Die betroffenen Beete oder Abschnitte, als Liste."
+      clarify: "Welche Beete oder Abschnitte?"
+      vocab_hints: ["Beet", "Abschnitt", "alle Beete"]
+
+    - name: bemerkung
+      label: "Bemerkung"
+      type: string
+      required: false
+      description: "Freitextbemerkung. Nur füllen, wenn ausdrücklich gesagt."
+
+    - name: durchgefuehrt_von
+      label: "durchgeführt von"
+      type: string
+      required: false
+      description: "Wer die Arbeit ausgeführt hat. Nur füllen, wenn genannt."

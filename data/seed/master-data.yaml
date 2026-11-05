@@ -1,0 +1,68 @@
+# Master data for the synthetic corpus, approved by the author on 2026-10-26.
+#
+# Fields, carts and crops are invented in the style of the 2020-21 transcripts;
+# products and fertilisers are real, looked up at the BVL plant protection
+# database and on the manufacturers' pages. A reference (`feld`) names the
+# entry it points at; the loader turns the name into the row id.
+#
+# Columns are those of `config/schema.yaml` (master_data). Empty optional
+# columns are left out.
+
+felder:
+  - {name: Haus 2, flaeche_m2: 750}
+  - {name: Haus 3, flaeche_m2: 750}
+  - {name: Haus 4, flaeche_m2: 750}
+  - {name: Haus 5, flaeche_m2: 750}
+  - {name: Haus 16, flaeche_m2: 800}
+  - {name: Haus 17, flaeche_m2: 800}
+  - {name: Schiff 9, flaeche_m2: 1500}
+  - {name: Schiff 10, flaeche_m2: 1500}
+  - {name: Schiff 11, flaeche_m2: 1500}
+  - {name: Schiff 12, flaeche_m2: 1500}
+  - {name: Schiff 22, flaeche_m2: 800}
+  - {name: Schiff 23, flaeche_m2: 800}
+
+giesswagen:
+  - {name: Gießwagen Haus 2, aliase: [Haus 2, Haus zwei], feld: Haus 2, steuerung: gestuft, stufen_m_min: [2, 4, 6, 8, 10]}
+  - {name: Gießwagen Haus 3, aliase: [Haus 3, Haus drei], feld: Haus 3, steuerung: gestuft, stufen_m_min: [2, 4, 6, 8, 10]}
+  - {name: Gießwagen Haus 4, aliase: [Haus 4, Haus vier], feld: Haus 4, steuerung: gestuft, stufen_m_min: [2, 4, 6, 8, 10]}
+  - {name: Gießwagen Haus 5, aliase: [Haus 5, Haus fünf], feld: Haus 5, steuerung: gestuft, stufen_m_min: [2, 4, 6, 8, 10]}
+  - {name: Gießwagen Haus 16, aliase: [Haus 16, Haus sechzehn], feld: Haus 16, steuerung: gestuft, stufen_m_min: [2, 4, 6, 8, 10]}
+  - {name: Gießwagen Haus 17, aliase: [Haus 17, Haus siebzehn], feld: Haus 17, steuerung: gestuft, stufen_m_min: [2, 4, 6, 8, 10]}
+  - {name: Gießwagen Schiff 9, aliase: [Schiff 9, Schiff neun], feld: Schiff 9, steuerung: stufenlos, min_geschwindigkeit_m_min: 0.5, max_geschwindigkeit_m_min: 20}
+  - {name: Gießwagen Schiff 10, aliase: [Schiff 10, Schiff zehn], feld: Schiff 10, steuerung: stufenlos, min_geschwindigkeit_m_min: 0.5, max_geschwindigkeit_m_min: 20}
+  - {name: Gießwagen Schiff 11, aliase: [Schiff 11, Schiff elf], feld: Schiff 11, steuerung: stufenlos, min_geschwindigkeit_m_min: 0.5, max_geschwindigkeit_m_min: 20}
+  - {name: Gießwagen Schiff 12, aliase: [Schiff 12, Schiff zwölf], feld: Schiff 12, steuerung: stufenlos, min_geschwindigkeit_m_min: 0.5, max_geschwindigkeit_m_min: 20}
+  - {name: Gießwagen Schiff 22, aliase: [Schiff 22, Schiff zweiundzwanzig], feld: Schiff 22, steuerung: stufenlos, min_geschwindigkeit_m_min: 0.5, max_geschwindigkeit_m_min: 20}
+  - {name: Gießwagen Schiff 23, aliase: [Schiff 23, Schiff dreiundzwanzig], feld: Schiff 23, steuerung: stufenlos, min_geschwindigkeit_m_min: 0.5, max_geschwindigkeit_m_min: 20}
+
+kulturen:
+  - {name: K26-01, sorte: Callunen, feld: Schiff 9, status: aktiv}
+  - {name: K26-02, sorte: Callunen, feld: Schiff 10, status: aktiv}
+  - {name: K26-03, sorte: Lavendel, feld: Schiff 11, status: aktiv}
+  - {name: K26-04, sorte: Lavendel, feld: Schiff 12, status: aktiv}
+  - {name: K26-05, sorte: Cuphea, feld: Haus 4, status: aktiv}
+  - {name: K26-06, sorte: Iberis, feld: Haus 2, status: aktiv}
+  - {name: K26-07, sorte: Armeria, feld: Haus 3, status: aktiv}
+  - {name: K26-08, sorte: Nelken, feld: Haus 5, status: aktiv}
+  - {name: K26-09, sorte: Tomaten, feld: Haus 16, status: aktiv}
+  - {name: K26-10, sorte: Gurken, feld: Haus 17, status: aktiv}
+  - {name: K26-11, sorte: Salat, feld: Schiff 22, status: aktiv}
+  - {name: K26-12, sorte: Basilikum, feld: Schiff 23, status: aktiv}
+  - {name: K25-07, sorte: Callunen, feld: Schiff 9, status: abgeschlossen}
+
+pflanzenschutzmittel:
+  - {name: Serenade ASO, aliase: [Serenade], kategorie: Pflanzenschutzmittel, zulassungsnummer: "007918-00"}
+  - {name: NeemAzal-T/S, aliase: [NeemAzal], kategorie: Pflanzenschutzmittel, zulassungsnummer: "024436-00"}
+  - {name: Cuprozin progress, aliase: [Cuprozin], kategorie: Pflanzenschutzmittel, zulassungsnummer: "006895-00"}
+  - {name: SWITCH, kategorie: Pflanzenschutzmittel, zulassungsnummer: "034419-00"}
+  - {name: ASKON, kategorie: Pflanzenschutzmittel, zulassungsnummer: "006902-00"}
+
+duengemittel:
+  - {name: Universol grün, aliase: [grün], art: Produkt}
+  - {name: Universol violett, aliase: [violett], art: Produkt}
+  - {name: Peters Professional Foliar Feed, aliase: [Foliar Feed], art: Produkt}
+  - {name: Plantaktiv Starter 151, aliase: [Plant Starter], art: Produkt}
+  - {name: Agroleaf Power Calcium, aliase: [Calcium, Agroleaf Calcium], art: Produkt}
+
+benutzer: []

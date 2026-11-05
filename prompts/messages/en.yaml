@@ -1,0 +1,87 @@
+# User-facing strings, English. Selected by the schema's `language: en`.
+# Any key can be overridden per schema under `messages:` in config/schema.yaml.
+# Placeholders in {braces} are filled by the code; keep them.
+
+session:
+  no_speech: "No speech recognised."
+  unrouted: "The recording could not be matched to any record type."
+  which_record_type: "The activity is not clear."
+  still_unrouted: "That is still not clear. Please name the activity or pick it below."
+  no_choice: "There is nothing to choose."
+  nothing_extracted: "No values could be taken from the recording."
+  no_draft_to_confirm: "There is no draft to confirm."
+  no_draft: "There is no draft."
+  no_such_field: "This record has no such field."
+  correction_invalid: "That value is not valid for {label}. The draft is unchanged."
+  no_entries: "(Nothing has been entered for {label} yet.)"
+  invalid: "The record is invalid and was not saved: {errors}"
+  saved: "{count} record(s) saved."
+
+asr:
+  expected_prefix: "Expected values"
+
+schema:
+  unit: "Unit: {unit}."
+  quantity: "A number with its unit, e.g. '2 l/ha' or '0.1%'."
+  date: "Only the parts of the date that were said. Do not work anything out."
+  date_days_ago: "Days back, if said that way: 'today' 0, 'yesterday' 1, 'the day before yesterday' 2, 'three days ago' 3."
+  date_weekday: "The weekday named, as said, e.g. 'Tuesday'."
+  date_last_week: "true only if 'last week' was said."
+  date_day: "Day of the month, if named, e.g. 12 for 'on the twelfth'."
+  date_month: "Month as a number, if named, e.g. 10 for 'October'."
+  date_year: "Year, only if it was said."
+  date_vague: "true if a time was mentioned but no particular day, e.g. 'recently', 'the other day', 'last week'."
+  string_list: "A list of values."
+  boolean: "true or false, only if it was said. Otherwise empty."
+  units: "A number and its unit. Give the unit only if it was spoken, then as one of: {units}. If no unit was spoken, leave it empty."
+  unit_only: "The unit alone is enough: one of {units}."
+  repeat: "{label}. One entry per item mentioned. The remaining fields apply to all entries."
+  reference: "The name exactly as it was said."
+  unclear: "Fields that were mentioned but whose value the words do not settle, e.g. a date given only as 'last week'. Otherwise empty."
+
+# Weekday names, ISO-numbered from Monday, for resolving spoken dates.
+weekday:
+  1: "Monday"
+  2: "Tuesday"
+  3: "Wednesday"
+  4: "Thursday"
+  5: "Friday"
+  6: "Saturday"
+  7: "Sunday"
+
+# How a yes/no value is shown to the speaker.
+value:
+  affirmed: "yes"
+  denied: "no"
+
+ui:
+  title: "Voice documentation"
+  subtitle: "Schema **{name}** v{version} · {count} record types · model `{model}`"
+  record: "Recording"
+  transcript: "Transcript"
+  draft: "Draft"
+  save: "Save"
+  discard: "Discard"
+  no_values: "_No values yet._"
+  no_recording: "_No recording._"
+  model_failed: "_The model did not answer. The draft is intact — please record again._"
+  nothing_recognised: "_Nothing was recognised. Please record again._"
+  too_quiet: "_The recording is silent. Check the microphone and the browser's input device, then record again._"
+  choose_heading: "### Which activity was that?"
+  choose_hint: "_Pick the activity, or record again and name it._"
+  choose_label: "Activity"
+  choose_suggested: "{label} (probably)"
+  kept_heading: "### Recorded so far"
+  missing_heading: "### Still missing:"
+  missing_hint: "_Please record again and say only the missing values._"
+  ready_heading: "### Ready to save"
+  ready_hint: "Please check and confirm with **Save**."
+  records_heading: "### Saved records"
+  no_records: "No records yet."
+  column_record_type: "Record type"
+  column_values: "Values"
+  item: "Item {index}"
+  correct_field: "Correct a value"
+  correct_value: "New value (leave empty to clear it)"
+  correct: "Correct"
+  corrected: "_{label} corrected._"

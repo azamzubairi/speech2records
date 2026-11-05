@@ -1,0 +1,89 @@
+# User-facing strings, German. Selected by the schema's `language: de`.
+# Any key can be overridden per schema under `messages:` in config/schema.yaml.
+# Placeholders in {braces} are filled by the code; keep them.
+
+session:
+  no_speech: "Keine Sprache erkannt."
+  unrouted: "Die Aufnahme konnte keiner Datensatzart zugeordnet werden."
+  which_record_type: "Die Tätigkeit ist nicht eindeutig."
+  still_unrouted: "Das ist noch nicht eindeutig. Bitte die Tätigkeit nennen oder unten auswählen."
+  no_choice: "Es steht keine Auswahl offen."
+  nothing_extracted: "Aus der Aufnahme konnten keine Angaben entnommen werden."
+  no_draft_to_confirm: "Es liegt kein bestätigbarer Entwurf vor."
+  no_draft: "Es liegt kein Entwurf vor."
+  no_such_field: "Dieses Feld gibt es in diesem Datensatz nicht."
+  correction_invalid: "Der Wert passt nicht zu {label}. Der Entwurf ist unverändert."
+  no_entries: "(Für {label} ist noch nichts eingetragen.)"
+  invalid: "Der Datensatz ist ungültig und wurde nicht gespeichert: {errors}"
+  saved: "{count} Datensatz/Datensätze gespeichert."
+
+asr:
+  # Prefix for the field-conditioned hints appended to the transcriber prompt.
+  expected_prefix: "Erwartete Angaben"
+
+# Suffixes added to a field's description in the extraction schema, by type.
+schema:
+  unit: "Einheit: {unit}."
+  quantity: "Zahlenwert mit Einheit, z. B. '2 l/ha' oder '0,1%'."
+  date: "Nur die genannten Teile des Datums. Nichts selbst ausrechnen."
+  date_days_ago: "Tage zurück, wenn so gesagt: 'heute' 0, 'gestern' 1, 'vorgestern' 2, 'vor drei Tagen' 3."
+  date_weekday: "Der genannte Wochentag, wie gesagt, z. B. 'Dienstag'."
+  date_last_week: "true nur, wenn 'letzte Woche' oder 'vorige Woche' gesagt wurde."
+  date_day: "Tag des Monats, wenn genannt, z. B. 12 für 'am zwölften'."
+  date_month: "Monat als Zahl, wenn genannt, z. B. 10 für 'Oktober'."
+  date_year: "Jahr, nur wenn es gesagt wurde."
+  date_vague: "true, wenn ein Zeitpunkt genannt wurde, aber kein bestimmter Tag, z. B. 'neulich', 'vor kurzem', 'letzte Woche'."
+  string_list: "Liste von Werten."
+  boolean: "true oder false, nur wenn es gesagt wurde. Sonst leer."
+  units: "Zahl und Einheit. Die Einheit nur angeben, wenn sie gesagt wurde, dann als eine von: {units}. Wurde keine Einheit gesagt, bleibt sie leer."
+  unit_only: "Die Einheit allein genügt: eine von {units}."
+  repeat: "{label}. Ein Eintrag pro genanntem Vorgang. Die übrigen Felder gelten für alle Einträge."
+  reference: "Der Name genau so, wie er gesagt wurde."
+  unclear: "Felder, die erwähnt wurden, deren Wert sich aus den Worten aber nicht eindeutig ergibt, z. B. ein Datum, das nur als 'letzte Woche' genannt wurde. Sonst leer."
+
+# Weekday names, ISO-numbered from Monday, for resolving spoken dates.
+weekday:
+  1: "Montag"
+  2: "Dienstag"
+  3: "Mittwoch"
+  4: "Donnerstag"
+  5: "Freitag"
+  6: "Samstag"
+  7: "Sonntag"
+
+# How a yes/no value is shown to the speaker.
+value:
+  affirmed: "ja"
+  denied: "nein"
+
+ui:
+  title: "Sprachdokumentation"
+  subtitle: "Schema **{name}** v{version} · {count} Datensatzarten · Modell `{model}`"
+  record: "Aufnahme"
+  transcript: "Transkription"
+  draft: "Entwurf"
+  save: "Speichern"
+  discard: "Verwerfen"
+  no_values: "_Noch keine Werte._"
+  no_recording: "_Keine Aufnahme._"
+  model_failed: "_Das Modell hat nicht geantwortet. Der Entwurf ist erhalten — bitte erneut aufnehmen._"
+  nothing_recognised: "_Es wurde nichts erkannt. Bitte erneut aufnehmen._"
+  too_quiet: "_Die Aufnahme ist stumm. Bitte Mikrofon und Eingabegerät im Browser prüfen und erneut aufnehmen._"
+  choose_heading: "### Welche Tätigkeit war das?"
+  choose_hint: "_Bitte die Tätigkeit auswählen oder erneut aufnehmen und sie nennen._"
+  choose_label: "Tätigkeit"
+  choose_suggested: "{label} (vermutlich)"
+  kept_heading: "### Bisher aufgenommen"
+  missing_heading: "### Es fehlen noch:"
+  missing_hint: "_Bitte erneut aufnehmen und nur die fehlenden Angaben sprechen._"
+  ready_heading: "### Bereit zum Speichern"
+  ready_hint: "Bitte prüfen und mit **Speichern** bestätigen."
+  records_heading: "### Gespeicherte Einträge"
+  no_records: "Noch keine Einträge."
+  column_record_type: "Datensatzart"
+  column_values: "Werte"
+  item: "Eintrag {index}"
+  correct_field: "Wert korrigieren"
+  correct_value: "Neuer Wert (leer lassen, um ihn zu löschen)"
+  correct: "Korrigieren"
+  corrected: "_{label} wurde korrigiert._"

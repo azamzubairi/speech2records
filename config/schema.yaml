@@ -1,0 +1,552 @@
+# s2r schema — defines everything the system knows about what is being documented.
+#
+# The database tables, the extraction models, the clarification questions and
+# the speech-recognition vocabulary are all derived from this file at startup.
+# To adapt the framework to a new project, this is the file you edit.
+#
+# Top level
+#   name          identifier, snake_case
+#   version       stamped onto every stored row, so schema changes stay explainable
+#   language      language of the *speech*, e.g. de. Selects prompts/messages/<language>.yaml
+#   description   free text
+#   asr_prompt    one natural-sounding sentence in the speech language that uses the
+#                 domain's vocabulary; biases the transcriber. Prose, not a word list.
+#   vocabulary    terms the transcriber would otherwise misspell; keep it tight
+#   messages      optional: override any key from prompts/messages/<language>.yaml
+#   master_data   optional: hand-maintained lists the records refer to (= one table each)
+#   record_types  one entry per kind of record (= one database table)
+#
+# Master-data table
+#   id            snake_case; becomes the table name. Never routed to, never spoken as a record.
+#   fields        list of columns:
+#     name          snake_case; becomes the column name
+#     type          string | integer | decimal | enum | string_list | decimal_list | reference
+#     required      true  → the database refuses a row without a value
+#     unique        true  → no two rows may share the value
+#     enum_values   enum only
+#     references    reference only: id of the master-data table the column points at
+#     default       a literal the database fills in when none is entered
+#     matched       true → spoken names are matched against this column (string or
+#                   string_list). The first matched string column names an entry on screen.
+#
+# Record type
+#   id                snake_case; becomes the table name
+#   label             display name
+#   description       used to ROUTE an utterance. Write it to discriminate against the
+#                     other record types, not just to describe this one.
+#   routing_examples  short utterances that belong here; also run by `s2r selftest`
+#   fields            list, see below
+#   repeat            optional repeating detail group: { name, label, separator_hints, fields }
+#                     for records where one utterance yields several rows sharing a header
+#   require_one_of    optional list of { fields, label, clarify }: the record is complete
+#                     only when at least one of `fields` is filled. One question is asked
+#                     for the set, and an answer to any of them settles it.
+#
+# Field
+#   name          snake_case; becomes the column name
+#   label         display name, used in clarification questions
+#   type          string | integer | decimal | date | quantity | enum | string_list | boolean
+#                 | reference
+#   required      true  → asked for when missing. Optional fields are never asked about.
+#   unit          quantity only: expected unit, e.g. l/ha. Stored in a <name>_unit column.
+#   units         quantity only: the permitted units, when several are in use. A number
+#                 without one of them is incomplete, and the unit alone is asked for.
+#   enum_values   enum only
+#   references    reference only: the master-data table the spoken name must be found in.
+#                 A name matching no entry (or several) is asked about, listing the
+#                 entries. Stored as the entry's row id plus a <name>_spoken column.
+#   description   guidance for the extraction model. Short and positive works best;
+#                 describing two fields in terms of each other makes the model fuse them.
+#   clarify       the question to ask when missing; a generic one is generated otherwise
+#   default       "today" or a literal; applied by code after extraction, never by the model
+#   vocab_hints   phrases to prime the transcriber with WHILE this field is being asked for
+#   provisional   true → not yet confirmed with the domain source; `s2r validate --strict` fails
+
+
+name: horticulture
+version: "3.1.2"
+language: de
+
+description: >
+  Horticultural measures in a nursery, each anchored on a watering cart: crop
+  protection, fertilisation, irrigation, scouting, planting and sowing, harvest
+  and sales. Follows the grower's data model, version 3.
+
+# Base prompt for the ASR stage. Deliberately natural-sounding sentences rather
+# than a term list: a word-salad prompt primes vocabulary but also encourages
+# Whisper to hallucinate those tokens when they were not spoken. These are three
+# of the domain source's own example sentences.
+asr_prompt: >
+  Wagen 2, Previcur 0,15 Prozent gegen Pythium, Stufe 1. Wagen 1 mit
+  Stammlösung A gedüngt, EC 1,8, zweimal drüber. Basilikum Genovese ausgesät,
+  40 Platten, unter Wagen 5.
+
+vocabulary:
+  # Domain terms used to bias the ASR stage. Keep this list tight: every entry
+  # raises the chance of the term being hallucinated when it was not spoken.
+  # These are the names that occur in the domain source's example sentences;
+  # the holding's real product, fertilizer and variety names belong here too.
+  - Previcur
+  - Pythium
+  - Stammlösung
+  - Basilikum Genovese
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Master data
+#
+# Six lists, entered by hand. The tables are created empty: no row is shipped
+# here, because the real carts, fields, products and varieties are the
+# holding's to supply. `aliase` holds the names people say, as a JSON list,
+# e.g. ["Wagen 3", "Wagen drei", "der große Wagen"]. A spoken cart, product or
+# fertilizer counts only if it matches the `name` or one of the `aliase` of
+# exactly one row; case and spacing do not matter, near-misses do.
+#
+# A column holding a physical quantity carries its unit in its name.
+# ─────────────────────────────────────────────────────────────────────────────
+master_data:
+
+- id: felder
+  fields:
+    - name: name
+      type: string
+      required: true
+      unique: true
+    - name: flaeche_m2              # net area
+      type: decimal
+      required: true
+
+- id: giesswagen
+  fields:
+    - name: name
+      type: string
+      required: true
+      unique: true
+      matched: true
+    - name: aliase                  # spoken names
+      type: string_list
+      matched: true
+    - name: feld
+      type: reference
+      references: felder
+      required: true
+    - name: steuerung               # decides how a spoken speed is read: a step number or a percentage
+      type: enum
+      enum_values: ["gestuft", "stufenlos"]
+      required: true
+    - name: stufen_m_min            # "gestuft" only; position in the list is the step number
+      type: decimal_list
+    - name: min_geschwindigkeit_m_min   # "stufenlos" only; speed at 1 %
+      type: decimal
+    - name: max_geschwindigkeit_m_min   # "stufenlos" only; speed at 100 %
+      type: decimal
+    - name: breite_m                # optional; only needed to derive a water rate
+      type: decimal
+    - name: volumenstrom_m3_h       # optional; only needed to derive a water rate
+      type: decimal
+
+- id: kulturen
+  fields:
+    - name: name                    # batch code
+      type: string
+      required: true
+      unique: true
+    - name: sorte                   # as growers say it
+      type: string
+      required: true
+    - name: feld                    # current location
+      type: reference
+      references: felder
+      required: true
+    - name: status
+      type: enum
+      enum_values: ["aktiv", "abgeschlossen"]
+      required: true
+      default: "aktiv"
+
+- id: pflanzenschutzmittel
+  fields:
+    - name: name
+      type: string
+      required: true
+      unique: true
+      matched: true
+    - name: aliase
+      type: string_list
+      matched: true
+    - name: kategorie
+      type: enum
+      enum_values: ["Pflanzenschutzmittel", "Pflanzenstärkungsmittel"]
+      required: true
+    - name: zulassungsnummer        # "Pflanzenschutzmittel" only
+      type: string
+    - name: wartezeit_tage          # pre-harvest interval
+      type: integer
+
+- id: duengemittel
+  fields:
+    - name: name
+      type: string
+      required: true
+      unique: true
+      matched: true
+    - name: aliase
+      type: string_list
+      matched: true
+    - name: art                     # a stock solution is its own entry, not a tank holding a product
+      type: enum
+      enum_values: ["Produkt", "Stammlösung"]
+      required: true
+
+- id: benutzer
+  fields:
+    - name: name                    # the speaker
+      type: string
+      required: true
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Record types — the six kinds of measure
+#
+# Fields shared by several record types are written once, marked `&name`, and
+# reused with `*name`. That is plain YAML: an alias is the same declaration.
+#
+# What is declared here is what a speaker says. Two things from the grower's
+# data model are therefore NOT declared, because nothing in the pipeline can
+# fill them yet:
+#   * the field, its area and its crops, which follow from the watering cart;
+#   * the speaker, the review status and the harvest warning, which the system
+#     would set.
+# Carts, products and fertilizers are `reference` fields: what is spoken must
+# match an entry of the master data above, or it is asked about.
+#
+# Each record type has one routing example, the one the domain source gave.
+# `s2r validate` asks for three; more must come from real speech.
+# ─────────────────────────────────────────────────────────────────────────────
+record_types:
+
+- id: pflanzenschutz
+  label: "Pflanzenschutz"
+
+  description: >
+    Ausbringen eines Pflanzenschutzmittels oder Pflanzenstärkungsmittels mit dem
+    Gießwagen, meist gegen einen Schädling oder eine Krankheit. Kennzeichen ist
+    ein benanntes Mittel mit einer Menge. Abzugrenzen von der Düngung: dort wird
+    ein Düngemittel oder eine Stammlösung ausgebracht und ein EC-Wert genannt.
+    Abzugrenzen von der Bonitur: dort wird nur etwas festgestellt und nichts
+    ausgebracht.
+
+  routing_examples:
+    - "Wagen 2, Previcur 0,15 Prozent gegen Pythium, Stufe 1."
+
+  fields:
+    - &datum
+      name: datum
+      label: "Datum"
+      type: date
+      required: true
+      default: today
+      description: "Tag der Maßnahme."
+      clarify: "An welchem Tag war das?"
+      vocab_hints: ["heute", "gestern"]
+
+    - &giesswagen
+      name: giesswagen
+      label: "Gießwagen"
+      type: reference
+      references: giesswagen
+      required: true
+      description: >
+        Der Gießwagen. Meist wird er über den Ort genannt, an dem gearbeitet
+        wurde: jedes genannte Haus oder Schiff ist diese Angabe, so wie gesagt.
+        "in Schiff zwölf" ergibt "Schiff zwölf", "Haus fünf" ergibt "Haus fünf",
+        "Wagen 2" ergibt "Wagen 2".
+      clarify: "Welcher Gießwagen?"
+      vocab_hints: ["Wagen", "Haus", "Schiff"]
+
+    - name: schaderreger
+      label: "Schaderreger"
+      type: string
+      required: false
+      description: "Schädling oder Krankheit, gegen die behandelt wurde, z. B. \"Pythium\"."
+      vocab_hints: ["Pythium"]
+
+    - &geschwindigkeit
+      name: geschwindigkeit
+      label: "Geschwindigkeit"
+      type: decimal
+      required: false
+      description: >
+        Geschwindigkeit des Gießwagens als Zahl. Sie wird als Stufe oder in
+        Prozent genannt: "Stufe 3" ist 3, "60 Prozent" ist 60.
+      vocab_hints: ["Stufe", "Prozent"]
+
+    - &durchgaenge
+      name: durchgaenge
+      label: "Durchgänge"
+      type: integer
+      required: false
+      default: "2"
+      description: "Anzahl der Überfahrten als ganze Zahl, z. B. \"zweimal drüber\" ist 2."
+      vocab_hints: ["zweimal drüber"]
+
+    - &wassermenge
+      name: wassermenge
+      label: "Wassermenge"
+      type: quantity
+      unit: "L/m²"
+      required: false
+      description: "Ausgebrachte Wassermenge je Quadratmeter."
+
+    - &bemerkung
+      name: bemerkung
+      label: "Bemerkung"
+      type: string
+      required: false
+      description: "Gesagtes, das in kein anderes Feld passt."
+
+  # One measure may apply several products; each becomes its own row.
+  # Descriptions of amounts name no unit and give no example with one: a
+  # small model takes a unit it reads here as the unit of a bare number.
+  repeat:
+    name: mittel
+    label: "Mittel"
+    fields:
+      - name: pflanzenschutzmittel
+        label: "Pflanzenschutzmittel"
+        type: reference
+        references: pflanzenschutzmittel
+        required: true
+        description: "Name des ausgebrachten Mittels, so wie genannt, z. B. \"Previcur\"."
+        clarify: "Welches Mittel wurde ausgebracht?"
+        vocab_hints: ["Previcur"]
+
+      - name: menge
+        label: "Menge"
+        type: quantity
+        units: ["%", "ml/L", "L/ha", "kg/ha"]
+        required: true
+        description: "Menge des ausgebrachten Mittels: die Zahl und die Einheit, so wie genannt."
+        clarify: "Welche Menge, in Prozent, ml/L, L/ha oder kg/ha?"
+        vocab_hints: ["Prozent"]
+
+- id: duengung
+  label: "Düngung"
+
+  description: >
+    Düngen mit einem Düngemittel oder einer Stammlösung über den Gießwagen.
+    Kennzeichen sind ein benanntes Düngemittel und ein EC-Wert oder eine
+    Konzentration in Gramm pro Liter. Abzugrenzen vom Pflanzenschutz: dort wird
+    ein Mittel gegen einen Schädling oder eine Krankheit ausgebracht.
+
+  routing_examples:
+    - "Wagen 1 mit Stammlösung A gedüngt, EC 1,8, zweimal drüber."
+
+  fields:
+    - *datum
+    - *giesswagen
+
+    - name: duengemittel
+      label: "Düngemittel"
+      type: reference
+      references: duengemittel
+      required: true
+      description: "Name des Düngemittels oder der Stammlösung, so wie genannt, z. B. \"Stammlösung A\"."
+      clarify: "Welches Düngemittel?"
+      vocab_hints: ["Stammlösung A"]
+
+    # One of these two completes the record; see `require_one_of` below.
+    - name: ec
+      label: "EC-Wert"
+      type: quantity
+      unit: "mS/cm"
+      required: false
+      description: "EC-Wert der Düngerlösung als Zahl, z. B. \"1,8\"."
+      vocab_hints: ["EC"]
+
+    - name: konzentration
+      label: "Konzentration"
+      type: quantity
+      unit: "g/L"
+      required: false
+      description: "Konzentration der Düngerlösung in Gramm pro Liter."
+
+    - *geschwindigkeit
+    - *durchgaenge
+    - *wassermenge
+    - *bemerkung
+
+  require_one_of:
+    - fields: [ec, konzentration]
+      label: "EC-Wert oder Konzentration"
+      clarify: "Welcher EC-Wert oder welche Konzentration?"
+
+- id: bewaesserung
+  label: "Bewässerung"
+
+  description: >
+    Gießen oder Nebeln mit dem Gießwagen, ausschließlich mit Wasser. Genannt
+    werden höchstens die Geschwindigkeit, die Zahl der Durchgänge oder die
+    Wassermenge. Sobald ein Mittel, ein Düngemittel oder ein EC-Wert genannt
+    wird, ist es Pflanzenschutz oder Düngung, nicht Bewässerung.
+
+  routing_examples:
+    - "Wagen 4 gegossen, 40 Prozent."
+
+  fields:
+    - *datum
+    - *giesswagen
+
+    - name: zweck
+      label: "Zweck"
+      type: enum
+      enum_values: ["Gießen", "Nebeln"]
+      required: false
+      default: "Gießen"
+      description: "Ob gegossen oder genebelt wurde."
+
+    # A speed or a water rate completes the record; see `require_one_of` below.
+    - *geschwindigkeit
+    - *durchgaenge
+    - *wassermenge
+    - *bemerkung
+
+  require_one_of:
+    - fields: [geschwindigkeit, wassermenge]
+      label: "Geschwindigkeit oder Wassermenge"
+      clarify: "Welche Geschwindigkeit oder welche Wassermenge?"
+
+- id: bonitur
+  label: "Bonitur und Kontrolle"
+
+  description: >
+    Kontrolle des Bestands ohne Behandlung: festgestellt wird ein Schädling,
+    eine Krankheit, ein Mangel oder ein anderer Befund, oft mit einer
+    Einschätzung der Stärke. Es wird nichts ausgebracht, gepflanzt oder
+    geerntet.
+
+  routing_examples:
+    - "Bei Wagen 3 Blattläuse, eher wenig."
+
+  fields:
+    - *datum
+    - *giesswagen
+
+    - name: kategorie
+      label: "Kategorie"
+      type: enum
+      enum_values: ["Schädling", "Krankheit", "Mangel", "Sonstiges"]
+      required: false
+      description: "Art des Befunds."
+
+    - name: befund
+      label: "Befund"
+      type: string
+      required: true
+      description: "Der festgestellte Organismus oder das Symptom, so wie genannt, z. B. \"Blattläuse\"."
+      clarify: "Was wurde festgestellt?"
+      vocab_hints: ["Blattläuse"]
+
+    - name: schweregrad
+      label: "Schweregrad"
+      type: enum
+      enum_values: ["gering", "mittel", "stark"]
+      required: false
+      description: "Stärke des Befunds, z. B. \"eher wenig\" ist gering."
+      vocab_hints: ["eher wenig"]
+
+    - *bemerkung
+
+- id: pflanzung
+  label: "Pflanzung und Aussaat"
+
+  description: >
+    Aussäen, Stecken, Pikieren oder Topfen einer Sorte, mit einer Stückzahl.
+    Hier entsteht ein neuer Bestand.
+
+  routing_examples:
+    - "Basilikum Genovese ausgesät, 40 Platten, unter Wagen 5."
+
+  fields:
+    - *datum
+    - *giesswagen
+
+    - name: verfahren
+      label: "Verfahren"
+      type: enum
+      enum_values: ["Aussaat", "Stecken", "Pikieren", "Topfen"]
+      required: false
+      description: "Art der Pflanzung, z. B. \"ausgesät\" ist Aussaat."
+
+    - name: sorte
+      label: "Sorte"
+      type: string
+      required: true
+      description: "Sorte, so wie genannt, z. B. \"Basilikum Genovese\"."
+      clarify: "Welche Sorte?"
+      vocab_hints: ["Basilikum Genovese"]
+
+    - name: menge
+      label: "Menge"
+      type: quantity
+      units: ["Platten", "Töpfe", "Pflanzen"]
+      required: true
+      description: "Stückzahl: die Zahl und die Einheit, so wie genannt."
+      clarify: "Wie viele, in Platten, Töpfen oder Pflanzen?"
+      vocab_hints: ["Platten", "Töpfe", "Pflanzen"]
+
+    - name: gefaess
+      label: "Gefäß"
+      type: string
+      required: false
+      description: "Gefäß, frei formuliert, z. B. \"104er Platte\" oder \"12er Topf\"."
+      vocab_hints: ["104er Platte", "12er Topf"]
+
+    - *bemerkung
+
+- id: ernte_verkauf
+  label: "Ernte und Verkauf"
+
+  description: >
+    Ernten oder Verkaufen von Ware, mit einer Menge in Töpfen, Platten,
+    Kilogramm oder Bund und bei einem Verkauf dem Kunden. Auch das Abräumen
+    eines Bestands gehört hierher.
+
+  routing_examples:
+    - "Wagen 2 abgeräumt, 300 Töpfe an den Großmarkt."
+
+  fields:
+    - *datum
+    - *giesswagen
+
+    - name: art
+      label: "Art"
+      type: enum
+      enum_values: ["Ernte", "Verkauf"]
+      required: false
+      description: "Ob geerntet oder verkauft wurde."
+
+    - name: menge
+      label: "Menge"
+      type: quantity
+      units: ["Töpfe", "Platten", "kg", "Bund"]
+      required: true
+      description: "Menge: die Zahl und die Einheit, so wie genannt."
+      clarify: "Welche Menge, in Töpfen, Platten, kg oder Bund?"
+      vocab_hints: ["Töpfe", "Platten", "Bund"]
+
+    - name: kunde
+      label: "Kunde"
+      type: string
+      required: false
+      description: "Kunde, nur bei einem Verkauf, z. B. \"Großmarkt\"."
+      vocab_hints: ["Großmarkt"]
+
+    - name: abgeraeumt
+      label: "Abgeräumt"
+      type: boolean
+      required: false
+      description: "Ob der Bestand damit vollständig abgeräumt ist."
+      vocab_hints: ["abgeräumt"]
+
+    - *bemerkung

@@ -1,0 +1,123 @@
+[project]
+name = "s2r"
+version = "0.1.0"
+description = "From Speech to Structured Records — a domain-agnostic multi-agent LLM architecture for spoken documentation"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "MIT" }
+authors = [{ name = "azamzubairi" }]
+
+dependencies = [
+    # Validation + models generated at runtime from domain declarations.
+    "pydantic>=2.9",
+    # Agent framework. Slim distribution + the OpenAI-compatible client only:
+    # Ollama exposes an OpenAI-compatible endpoint, and the slim package keeps
+    # hosted-provider SDKs out of the environment entirely.
+    "pydantic-ai-slim[openai]>=0.4",
+    # Transcription (CTranslate2 backend).
+    "faster-whisper>=1.1",
+    # Domain declaration format.
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+s2r = "s2r.cli:main"
+
+[project.optional-dependencies]
+# The recording interface. Optional so the core and the evaluation harness stay
+# free of a web-server dependency. Install with `uv sync --extra ui`.
+ui = ["gradio>=6.0"]
+
+# Development tools. `uv sync` installs this group by default.
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "types-pyyaml>=6.0",
+    # Used directly by tests to probe the Ollama HTTP API. Already present
+    # transitively; declared so the tests do not rely on someone else's dep.
+    "httpx>=0.27",
+    # Scoring only (eval/score.py), never the pipeline. jiwer computes word and
+    # character error rates; num2words writes the digits Whisper emits as
+    # German words, because the gold transcripts spell numbers out.
+    "jiwer>=4.0.0",
+    "num2words>=0.5.14",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/s2r"]
+
+# ---------------------------------------------------------------------------
+# ruff
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # bugbear
+    "UP",   # pyupgrade
+    "ANN",  # flake8-annotations — type hints everywhere (CLAUDE.md)
+    "RUF",
+]
+ignore = [
+    "ANN401",  # allow typing.Any where a schema is genuinely dynamic
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN201", "ANN001"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["s2r"]
+
+# ---------------------------------------------------------------------------
+# mypy
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.12"
+files = ["src/s2r", "tests"]
+strict = true
+warn_unreachable = true
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+module = ["faster_whisper.*"]
+ignore_missing_imports = true
+
+# Gradio ships annotations that do not describe its runtime API: event methods
+# like Button.click and Audio.stop_recording exist and work, but are not visible
+# to the type checker. Narrowed to this one driver module and to the three codes
+# that behaviour produces, so real errors here are still caught.
+[[tool.mypy.overrides]]
+module = ["s2r.ui.app"]
+disable_error_code = ["attr-defined", "call-arg", "no-any-return"]
+
+# ---------------------------------------------------------------------------
+# pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    # Tests needing a live model are opt-in: the suite must pass with Ollama
+    # down (CLAUDE.md). Run them with `pytest -m llm --override-ini addopts=`.
+    "-m", "not llm and not asr",
+]
+markers = [
+    "llm: requires a running Ollama server and a pulled model (deselected by default)",
+    "asr: requires a downloaded faster-whisper model (deselected by default)",
+]
