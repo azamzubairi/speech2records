@@ -14,7 +14,7 @@
 #     values failed is not a rule, it is a result being edited. Bump `version`
 #     and re-run everything rather than adjusting one quietly.
 
-version: "2"
+version: "3"
 
 # ---------------------------------------------------------------------------
 # Plain strings
@@ -149,11 +149,14 @@ transcript:
   # Domain terms cost more than articles: a mis-transcribed product name or
   # dosage propagates into a legally-required record, a dropped "der" does not.
   #
-  # The term list is DERIVED from the schema — `vocabulary` plus every field's
-  # `vocab_hints` — never hand-picked. That makes it provably prior to the
+  # The term list is DERIVED, never hand-picked: the schema's `vocabulary`,
+  # every field's `vocab_hints` and, with `master_data`, every master-data name
+  # and alias in `data/seed/master-data.yaml`: the products, fertilisers, carts,
+  # fields and crops the records refer to. That makes it provably prior to the
   # results, which a list chosen after seeing which words failed would not be.
+  # Version 3 added the master data, before any weighted rate was computed.
   weighted_terms:
-    source: schema
+    source: schema+master_data
     weight: 5.0
     default_weight: 1.0
 

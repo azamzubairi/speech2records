@@ -7,7 +7,8 @@
 Each phrase recording is one input; an answer recording (`-a`) is only ever
 played as the reply to a question about its phrase, from the same voice. Every
 input runs against a fresh copy of a database holding only the master data, so
-what one record writes cannot change the next.
+what one record writes cannot change the next. The text inputs do not depend on
+the voice, so they run once per phrase, from the first manifest row that has it.
 
 Writes `eval/results/<timestamp>_<input>.csv` (one row per file per repeat),
 a `.jsonl` beside it with every turn of every row, and a `.json` with what the
@@ -163,7 +164,7 @@ def main() -> int:
     domain = load_domain(settings.paths.schema_file)
     prompts = load_prompts(settings, domain)
     gold = _gold(args.set)
-    items = _items(args.manifest, gold)[: args.limit]
+    items = _items(args.manifest, gold, once=args.input != "audio")[: args.limit]
     if not items:
         log.error("No phrase of the %s set is in the given manifests.", args.set)
         return 1
@@ -289,8 +290,8 @@ def _describe(args: argparse.Namespace, item: Item, label: GoldItem) -> dict[str
         "set": args.set,
         "manifest": str(item.manifest),
         "engine": item.engine,
-        "voice": item.row.get("voice", ""),
-        "snr": item.row.get("snr", ""),
+        "voice": item.row.get("voice", "") if args.input == "audio" else "",
+        "snr": item.row.get("snr", "") if args.input == "audio" else "",
         "file": item.file,
         "phrase_id": item.row["phrase_id"],
         "category": item.row.get("category", ""),
@@ -363,9 +364,13 @@ def _gold(split: str) -> dict[str, GoldItem]:
     return {item.phrase_id: item for item in items}
 
 
-def _items(manifests: list[Path], gold: dict[str, GoldItem]) -> list[Item]:
-    """Phrase recordings of the chosen set, each with its voice's answer."""
+def _items(
+    manifests: list[Path], gold: dict[str, GoldItem], *, once: bool = False
+) -> list[Item]:
+    """Phrase recordings of the chosen set, each with its voice's answer;
+    with `once`, only the first recording of each phrase."""
     items: list[Item] = []
+    seen: set[str] = set()
     for manifest in manifests:
         manifest = manifest.resolve()
         with manifest.open(encoding="utf-8", newline="") as source:
@@ -375,6 +380,9 @@ def _items(manifests: list[Path], gold: dict[str, GoldItem]) -> list[Item]:
         for row in rows:
             if row["parent_id"] or row["phrase_id"] not in gold:
                 continue
+            if once and row["phrase_id"] in seen:
+                continue
+            seen.add(row["phrase_id"])
             reply = replies.get((row["voice"], row["phrase_id"]))
             items.append(Item(manifest, row.get("engine") or engine, row, reply))
     return items
