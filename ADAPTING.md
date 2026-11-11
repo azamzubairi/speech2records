@@ -20,7 +20,9 @@ Everything the pipeline knows about *what* is being documented lives in
 | `repeat` | one row per spoken item, all sharing the header fields |
 | a master-data table (`id`, `fields`) | a SQLite table for a hand-maintained list, created empty, with its rules enforced by the database; no routing target and no extraction |
 | `language` | which `prompts/messages/<language>.yaml` is used, and the transcriber's language |
-| `asr_prompt`, `vocabulary` | the transcriber's base prompt |
+| `asr_prompt` | the transcriber's base prompt: prose that names the domain's own terms; write numbers the way they are spoken, since the transcriber copies the prompt's style |
+| `vocabulary` | domain terms that the evaluation weighs higher; not sent to the transcriber |
+| `unit_spellings` | other ways a unit is said or written, keyed by the spelling that is stored; a quantity in any of them is recorded in that one spelling |
 
 ## Step by step
 

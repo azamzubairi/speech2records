@@ -25,7 +25,7 @@ schema:
   quantity: "A number with its unit, e.g. '2 l/ha' or '0.1%'."
   date: "Only the parts of the date that were said. Do not work anything out."
   date_days_ago: "Days back, if said that way: 'today' 0, 'yesterday' 1, 'the day before yesterday' 2, 'three days ago' 3."
-  date_weekday: "The weekday named, as said, e.g. 'Tuesday'."
+  date_weekday: "The weekday named, as a word as said, e.g. 'Tuesday'; never a number."
   date_last_week: "true only if 'last week' was said."
   date_day: "Day of the month, if named, e.g. 12 for 'on the twelfth'."
   date_month: "Month as a number, if named, e.g. 10 for 'October'."

@@ -394,3 +394,47 @@ def test_resolving_dates_reports_the_vague_ones(domain: Domain) -> None:
     holder = {"datum": {"last_week": False}}
     assert resolve_dates(fields, holder, WEDNESDAY, WEEKDAYS) == []
     assert holder["datum"] is None
+
+
+# --- one spelling per unit ------------------------------------------------
+
+
+def _domain_with_spellings(spellings: dict[str, list[str]]) -> Domain:
+    return Domain.model_validate(
+        {
+            "name": "probe",
+            "version": "1",
+            "language": "de",
+            "unit_spellings": spellings,
+            "record_types": [
+                {
+                    "id": "ernte",
+                    "label": "Ernte",
+                    "description": "Ernte mit einer Menge.",
+                    "fields": [
+                        {
+                            "name": "menge",
+                            "label": "Menge",
+                            "type": "quantity",
+                            "units": ["Töpfe", "kg"],
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+
+
+def test_a_unit_spelling_maps_to_the_stored_one() -> None:
+    domain = _domain_with_spellings({"Töpfe": ["Topf", "Töpfen"], "kg": ["Kilo"]})
+    decl = domain.record_type("ernte").field("menge")
+    assert decl.canonical_unit("Töpfen") == "Töpfe"
+    assert decl.canonical_unit(" KILO ") == "kg"
+    assert decl.canonical_unit("töpfe") == "Töpfe"
+    assert decl.canonical_unit("Kisten") == "Kisten"  # unknown: kept as said
+    assert decl.canonical_unit(None) is None
+
+
+def test_a_spelling_given_for_two_units_is_rejected() -> None:
+    with pytest.raises(ValidationError):
+        _domain_with_spellings({"Töpfe": ["Topf"], "kg": ["topf"]})

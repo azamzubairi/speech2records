@@ -11,7 +11,12 @@
 #   description   free text
 #   asr_prompt    one natural-sounding sentence in the speech language that uses the
 #                 domain's vocabulary; biases the transcriber. Prose, not a word list.
-#   vocabulary    terms the transcriber would otherwise misspell; keep it tight
+#   vocabulary    domain terms; weighted higher by the evaluation's term-weighted
+#                 error rate. Not sent to the transcriber (asr_prompt and the
+#                 fields' vocab_hints are).
+#   unit_spellings optional: other ways a unit is said or written, keyed by the
+#                 spelling that is stored. A quantity in any of them is recorded
+#                 in the key's spelling; case does not matter.
 #   messages      optional: override any key from prompts/messages/<language>.yaml
 #   master_data   optional: hand-maintained lists the records refer to (= one table each)
 #   record_types  one entry per kind of record (= one database table)
@@ -64,7 +69,7 @@
 
 
 name: horticulture
-version: "3.1.2"
+version: "3.2.0"
 language: de
 
 description: >
@@ -72,24 +77,46 @@ description: >
   protection, fertilisation, irrigation, scouting, planting and sowing, harvest
   and sales. Follows the grower's data model, version 3.
 
-# Base prompt for the ASR stage. Deliberately natural-sounding sentences rather
-# than a term list: a word-salad prompt primes vocabulary but also encourages
-# Whisper to hallucinate those tokens when they were not spoken. These are three
-# of the domain source's own example sentences.
+# Base prompt for the ASR stage. Deliberately natural-sounding prose rather than
+# a term list: a word-salad prompt primes vocabulary but also encourages Whisper
+# to hallucinate those tokens when they were not spoken. It names the holding's
+# own products and fertilizers (the master data) and the way places are said,
+# and writes numbers as words, because Whisper copies the prompt's style: with
+# digits in the prompt it writes "0,3 Prozent", and the extraction reads digits
+# less reliably than the spoken words.
 asr_prompt: >
-  Wagen 2, Previcur 0,15 Prozent gegen Pythium, Stufe 1. Wagen 1 mit
-  Stammlösung A gedüngt, EC 1,8, zweimal drüber. Basilikum Genovese ausgesät,
-  40 Platten, unter Wagen 5.
+  Gespritzt wird mit Serenade, NeemAzal, Cuprozin, SWITCH oder ASKON, gedüngt
+  mit Universol grün, Universol violett, Foliar Feed, Plantaktiv Starter oder
+  Agroleaf Calcium, in Haus zwei bis Haus siebzehn und Schiff neun bis Schiff
+  dreiundzwanzig. Mengen wie null Komma drei Prozent, zwei Liter pro Hektar
+  oder EC eins Komma acht, Stufe zwei, zweimal drüber.
 
 vocabulary:
-  # Domain terms used to bias the ASR stage. Keep this list tight: every entry
-  # raises the chance of the term being hallucinated when it was not spoken.
-  # These are the names that occur in the domain source's example sentences;
-  # the holding's real product, fertilizer and variety names belong here too.
+  # Domain terms. The evaluation weighs errors on them higher; the transcriber
+  # is not sent this list (see asr_prompt). These are the names that occur in
+  # the domain source's example sentences.
   - Previcur
   - Pythium
   - Stammlösung
   - Basilikum Genovese
+
+# However a unit is said or written, it is recorded in one spelling: the key.
+# Which units a field accepts is still the field's `unit` / `units`; a spelling
+# here only says which unit a word means ("zwei Kilo" is kg, which a dose per
+# hectare still refuses).
+unit_spellings:
+  "%": ["Prozent"]
+  "ml/L": ["Milliliter pro Liter", "ml pro Liter"]
+  "L/ha": ["Liter pro Hektar", "l pro ha", "Liter/ha"]
+  "kg/ha": ["Kilo pro Hektar", "Kilogramm pro Hektar", "kg pro Hektar"]
+  "L/m²": ["Liter pro Quadratmeter", "l/m2", "l/qm", "Liter/m²"]
+  "mS/cm": ["Millisiemens", "Millisiemens pro Zentimeter"]
+  "g/L": ["Gramm pro Liter", "g pro Liter"]
+  "Töpfe": ["Topf", "Töpfen"]
+  "Platten": ["Platte"]
+  "Pflanzen": ["Pflanze"]
+  "kg": ["Kilo", "Kilogramm"]
+  "Bund": ["Bunde"]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -235,6 +262,7 @@ record_types:
     ein Düngemittel oder eine Stammlösung ausgebracht und ein EC-Wert genannt.
     Abzugrenzen von der Bonitur: dort wird nur etwas festgestellt und nichts
     ausgebracht.
+    Der Ort der Arbeit, ein Haus oder Schiff, ist der Gießwagen.
 
   routing_examples:
     - "Wagen 2, Previcur 0,15 Prozent gegen Pythium, Stufe 1."
@@ -296,7 +324,10 @@ record_types:
       type: quantity
       unit: "L/m²"
       required: false
-      description: "Ausgebrachte Wassermenge je Quadratmeter."
+      description: >
+        Ausgebrachte Wassermenge je Quadratmeter. Nur wenn eine Wassermenge
+        eigens genannt wird; nie die Menge oder Konzentration eines Mittels
+        oder Düngers.
 
     - &bemerkung
       name: bemerkung
@@ -338,6 +369,7 @@ record_types:
     Kennzeichen sind ein benanntes Düngemittel und ein EC-Wert oder eine
     Konzentration in Gramm pro Liter. Abzugrenzen vom Pflanzenschutz: dort wird
     ein Mittel gegen einen Schädling oder eine Krankheit ausgebracht.
+    Der Ort der Arbeit, ein Haus oder Schiff, ist der Gießwagen.
 
   routing_examples:
     - "Wagen 1 mit Stammlösung A gedüngt, EC 1,8, zweimal drüber."
@@ -389,9 +421,11 @@ record_types:
     werden höchstens die Geschwindigkeit, die Zahl der Durchgänge oder die
     Wassermenge. Sobald ein Mittel, ein Düngemittel oder ein EC-Wert genannt
     wird, ist es Pflanzenschutz oder Düngung, nicht Bewässerung.
+    Der Ort der Arbeit, ein Haus oder Schiff, ist der Gießwagen.
 
   routing_examples:
     - "Wagen 4 gegossen, 40 Prozent."
+    - "Wagen 3 genebelt, einmal drüber."
 
   fields:
     - *datum
@@ -424,6 +458,7 @@ record_types:
     eine Krankheit, ein Mangel oder ein anderer Befund, oft mit einer
     Einschätzung der Stärke. Es wird nichts ausgebracht, gepflanzt oder
     geerntet.
+    Der Ort der Arbeit, ein Haus oder Schiff, ist der Gießwagen.
 
   routing_examples:
     - "Bei Wagen 3 Blattläuse, eher wenig."
@@ -437,13 +472,19 @@ record_types:
       type: enum
       enum_values: ["Schädling", "Krankheit", "Mangel", "Sonstiges"]
       required: false
-      description: "Art des Befunds."
+      description: >
+        Art des Befunds, nur wenn sie ausdrücklich gesagt wird, z. B. "eine
+        Krankheit". Nie aus dem Befund ableiten: "Blattläuse" allein lässt die
+        Kategorie leer.
 
     - name: befund
       label: "Befund"
       type: string
       required: true
-      description: "Der festgestellte Organismus oder das Symptom, so wie genannt, z. B. \"Blattläuse\"."
+      description: >
+        Der festgestellte Organismus oder das Symptom, so wie genannt, z. B.
+        "Blattläuse". Ein Wort wie "befallen" oder "kontrolliert" allein nennt
+        keinen Befund.
       clarify: "Was wurde festgestellt?"
       vocab_hints: ["Blattläuse"]
 
@@ -463,6 +504,7 @@ record_types:
   description: >
     Aussäen, Stecken, Pikieren oder Topfen einer Sorte, mit einer Stückzahl.
     Hier entsteht ein neuer Bestand.
+    Der Ort der Arbeit, ein Haus oder Schiff, ist der Gießwagen.
 
   routing_examples:
     - "Basilikum Genovese ausgesät, 40 Platten, unter Wagen 5."
@@ -511,6 +553,7 @@ record_types:
     Ernten oder Verkaufen von Ware, mit einer Menge in Töpfen, Platten,
     Kilogramm oder Bund und bei einem Verkauf dem Kunden. Auch das Abräumen
     eines Bestands gehört hierher.
+    Der Ort der Arbeit, ein Haus oder Schiff, ist der Gießwagen.
 
   routing_examples:
     - "Wagen 2 abgeräumt, 300 Töpfe an den Großmarkt."

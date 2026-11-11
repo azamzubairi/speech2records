@@ -298,3 +298,55 @@ async def test_a_date_given_as_an_answer_resolves_against_the_same_day(
         "Am Dienstag.", domain.record_type("bewaesserung"), ["datum"], today=SPOKEN_ON
     )
     assert str(answered["datum"]) == "2026-10-27"
+
+
+# --- answers taken with their question --------------------------------------
+
+
+@pytest.mark.parametrize(
+    "reply", ["Haus zwei.", "Haus siebzehn.", "Schiff elf.", "Haus 4"]
+)
+async def test_a_place_answers_the_cart_question(
+    clarifier: Clarifier, domain: Domain, reply: str
+) -> None:
+    """A bare place is the answer to "Welcher Gießwagen?"; it was once dropped."""
+    answered = await clarifier.fill(
+        reply, domain.record_type("bonitur"), ["giesswagen"]
+    )
+    assert not is_blank(answered.get("giesswagen"))
+
+
+async def test_a_count_answer_replaces_a_refused_one_in_the_declared_spelling(
+    clarifier: Clarifier, domain: Domain
+) -> None:
+    """After "zwanzig Kisten", "Zweihundert Töpfe." is the whole new amount."""
+    answered = await clarifier.fill(
+        "Zweihundert Töpfe.", domain.record_type("pflanzung"), ["menge"], ["menge"]
+    )
+    assert _quantity(answered["menge"]) == (Decimal("200"), "Töpfe")
+
+
+async def test_a_place_in_a_planting_utterance_is_the_cart(
+    extractor: Extractor, domain: Domain
+) -> None:
+    """Planting once dropped a named Haus, or filed it as the container."""
+    result = await extractor.extract(
+        "In Haus drei Lavendel getopft, achtzig Töpfe.",
+        domain.record_type("pflanzung"),
+        today=SPOKEN_ON,
+    )
+    assert str(result.values["giesswagen"]) == "Haus drei"
+    assert is_blank(result.values.get("gefaess"))
+
+
+async def test_a_weekday_survives_in_an_irrigation_utterance(
+    extractor: Extractor, domain: Domain
+) -> None:
+    """A weekday written as a number was refused, and the retry lost the date."""
+    result = await extractor.extract(
+        "Am Samstag Haus vier gegossen, Stufe zwei.",
+        domain.record_type("bewaesserung"),
+        today=SPOKEN_ON,
+    )
+    assert dt.date.fromisoformat(str(result.values["datum"])).weekday() == 5
+    assert str(result.values["giesswagen"]) == "Haus vier"

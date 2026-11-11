@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 FieldType = Literal[
     "string",
@@ -96,6 +96,21 @@ class FieldDecl(BaseModel):
     provisional: bool = False
     """Marks a declaration not yet confirmed with the domain source. Surfaced by
     validation so placeholder values cannot quietly become permanent."""
+
+    _unit_spellings: dict[str, str] = PrivateAttr(default_factory=dict)
+    """Casefolded spelling -> the unit's stored spelling. Set by the domain from
+    its `unit_spellings`, so every field shares one set."""
+
+    def canonical_unit(self, unit: str | None) -> str | None:
+        """`unit` in its stored spelling when the domain declares it as another
+        spelling of a unit, otherwise as given. However a unit was said or
+        written, a known one is recorded in one form."""
+        if unit is None:
+            return None
+        text = unit.strip()
+        if not text:
+            return None
+        return self._unit_spellings.get(text.casefold(), text)
 
     @model_validator(mode="after")
     def _check_consistency(self) -> FieldDecl:
@@ -434,6 +449,11 @@ class Domain(BaseModel):
     """Overrides for individual user-facing strings from
     ``prompts/messages/<language>.yaml``. Most schemas need none."""
 
+    unit_spellings: dict[str, list[str]] = Field(default_factory=dict)
+    """Other ways a unit is said or written, keyed by the spelling that is
+    stored: ``{"Töpfe": ["Topf", "Töpfen"]}``. A quantity given in any of them
+    is recorded in the key's spelling. Matched without regard to case."""
+
     @model_validator(mode="after")
     def _check_record_types(self) -> Domain:
         if not self.record_types:
@@ -443,6 +463,25 @@ class Domain(BaseModel):
             if record_type.id in seen:
                 raise ValueError(f"duplicate record type id {record_type.id!r}")
             seen.add(record_type.id)
+        return self
+
+    @model_validator(mode="after")
+    def _attach_unit_spellings(self) -> Domain:
+        spellings: dict[str, str] = {}
+        for unit, others in self.unit_spellings.items():
+            for word in (unit, *others):
+                key = word.strip().casefold()
+                if not key:
+                    raise ValueError(f"unit_spellings: empty spelling for {unit!r}")
+                if spellings.get(key, unit) != unit:
+                    raise ValueError(
+                        f"unit_spellings: {word!r} is listed for both "
+                        f"{spellings[key]!r} and {unit!r}"
+                    )
+                spellings[key] = unit
+        for record_type in self.record_types:
+            for decl in record_type.all_fields:
+                decl._unit_spellings = spellings
         return self
 
     @model_validator(mode="after")

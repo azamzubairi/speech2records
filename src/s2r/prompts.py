@@ -3,7 +3,8 @@
 Layout::
 
     prompts/
-      routing.md, extraction.md, extraction_repeat.md, clarification.md
+      routing.md, extraction.md, extraction_repeat.md, clarification.md,
+      clarification_answer.md
       messages/<language>.yaml
 
 Each `.md` file may open with ``<!-- placeholders: a, b -->``; the set is checked

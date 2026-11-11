@@ -190,11 +190,13 @@ def encode_value(decl: FieldDecl, value: Any) -> dict[str, Any]:
         quantity = (
             value if isinstance(value, Quantity) else Quantity.model_validate(value)
         )
-        unit = quantity.unit or decl.unit
+        unit = decl.canonical_unit(quantity.unit) or decl.unit
         if decl.units:
             # Stored in the declaration's spelling, however it was said.
             unit = permitted_unit(decl.units, unit) or unit
-        return {decl.name: str(quantity.value), f"{decl.name}_unit": unit}
+        # One written form for every number: 0.30, 0.3 and 3E-1 are all "0.3".
+        number = format(quantity.value.normalize(), "f")
+        return {decl.name: number, f"{decl.name}_unit": unit}
     if decl.type == "string_list":
         if value is None:
             return {decl.name: None}

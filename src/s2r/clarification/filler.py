@@ -52,15 +52,13 @@ class Clarifier:
         if not utterance.strip() or not missing:
             return {}
 
-        described = "\n".join(
-            f"- {name}: "
-            + (
-                record_type.field(name).unit_question
-                if name in awaiting_unit
-                else record_type.field(name).question
-            )
+        questions = {
+            name: record_type.field(name).unit_question
+            if name in awaiting_unit
+            else record_type.field(name).question
             for name in missing
-        )
+        }
+        described = "\n".join(f"- {name}: {q}" for name, q in questions.items())
         agent = build_agent(
             self.settings,
             subset_extraction_model(
@@ -69,7 +67,16 @@ class Clarifier:
             self.prompts.render("clarification", fields=described),
         )
 
-        result = await agent.run(utterance)
+        # The answer goes in with the question it answers. Alone, a bare
+        # answer such as a place name is often not read as answering a question
+        # about the thing at that place, and the model returns nothing.
+        result = await agent.run(
+            self.prompts.render(
+                "clarification_answer",
+                questions=" ".join(questions.values()),
+                answer=utterance.strip(),
+            )
+        )
         given = {
             name: value
             for name, value in result.output.model_dump().items()

@@ -18,8 +18,15 @@ import pytest
 from s2r.clarification import questions_for
 from s2r.config import load_settings
 from s2r.eval.rules import Rules, load_rules
-from s2r.persistence import Database
-from s2r.schema import Domain, extraction_model, load_domain, record_model
+from s2r.persistence import Database, encode_value
+from s2r.schema import (
+    Domain,
+    extraction_model,
+    lacks_unit,
+    load_domain,
+    merge_answer,
+    record_model,
+)
 from s2r.state.session import Draft
 
 RECORD_TYPES = [
@@ -322,3 +329,46 @@ def test_the_shipped_rules_name_only_fields_that_exist(
     exact = {path.removeprefix("*.") for path in rules.exact_only}
     assert exact <= names | declared, f"unknown exact_only fields: {exact - names}"
     assert set(rules.enum_lexicon) <= names
+
+
+# --- one written form for every number and unit ----------------------------
+
+
+def test_an_inflected_unit_is_recorded_in_the_declared_spelling(
+    domain: Domain,
+) -> None:
+    """ "Zweihundert Töpfen" is a complete answer, not a number without a unit."""
+    record_type = domain.record_type("pflanzung")
+    decl = record_type.field("menge")
+    extracted = extraction_model(record_type).model_validate(
+        {"menge": {"value": "200", "unit": "Töpfen"}}
+    )
+    assert extracted.model_dump()["menge"] == {"value": "200", "unit": "Töpfe"}
+    assert not lacks_unit(decl, {"value": "200", "unit": "Töpfen"})
+    assert merge_answer(decl, {"value": "20", "unit": None}, "Topf") == {
+        "value": "20",
+        "unit": "Töpfe",
+    }
+
+
+def test_a_unit_outside_the_field_stays_refused_whatever_its_spelling(
+    domain: Domain,
+) -> None:
+    """Spellings say what a word means; which units a field takes is unchanged."""
+    decl = domain.record_type("pflanzenschutz").field("menge")
+    assert lacks_unit(decl, {"value": "2", "unit": "Kilo"})  # kg, not kg/ha
+    assert not lacks_unit(decl, {"value": "2", "unit": "Kilo pro Hektar"})
+
+
+def test_a_quantity_is_stored_in_one_form_however_it_was_said(domain: Domain) -> None:
+    dose = domain.record_type("pflanzenschutz").field("menge")
+    water = domain.record_type("bewaesserung").field("wassermenge")
+    assert encode_value(dose, "0,30 Prozent") == {"menge": "0.3", "menge_unit": "%"}
+    assert encode_value(dose, {"value": "0.3", "unit": "%"}) == {
+        "menge": "0.3",
+        "menge_unit": "%",
+    }
+    assert encode_value(water, "2 Liter pro Quadratmeter") == {
+        "wassermenge": "2",
+        "wassermenge_unit": "L/m²",
+    }

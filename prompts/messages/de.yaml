@@ -27,7 +27,7 @@ schema:
   quantity: "Zahlenwert mit Einheit, z. B. '2 l/ha' oder '0,1%'."
   date: "Nur die genannten Teile des Datums. Nichts selbst ausrechnen."
   date_days_ago: "Tage zurück, wenn so gesagt: 'heute' 0, 'gestern' 1, 'vorgestern' 2, 'vor drei Tagen' 3."
-  date_weekday: "Der genannte Wochentag, wie gesagt, z. B. 'Dienstag'."
+  date_weekday: "Der genannte Wochentag als Wort, wie gesagt, z. B. 'Dienstag'; nie als Zahl."
   date_last_week: "true nur, wenn 'letzte Woche' oder 'vorige Woche' gesagt wurde."
   date_day: "Tag des Monats, wenn genannt, z. B. 12 für 'am zwölften'."
   date_month: "Monat als Zahl, wenn genannt, z. B. 10 für 'Oktober'."

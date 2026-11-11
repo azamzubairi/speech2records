@@ -112,11 +112,26 @@ def _with_permitted_unit(decl: FieldDecl) -> Any:
     units = decl.units or []
 
     def check(quantity: Quantity) -> Quantity:
-        if permitted_unit(units, quantity.unit or decl.unit) is None:
+        unit = permitted_unit(units, decl.canonical_unit(quantity.unit) or decl.unit)
+        if unit is None:
             raise ValueError(f"unit {quantity.unit!r} is not one of {', '.join(units)}")
-        return quantity
+        return quantity.model_copy(update={"unit": unit})
 
     return Annotated[Quantity, AfterValidator(check)]
+
+
+def _canonical_quantity(decl: FieldDecl) -> Any:
+    """A quantity whose unit, if the domain knows it by another spelling, is
+    held in the spelling that is stored: "Töpfen" and "Topf" become "Töpfe".
+    Any other unit is kept as said, so it can still be asked about."""
+
+    def canonical(quantity: Quantity) -> Quantity:
+        unit = decl.canonical_unit(quantity.unit)
+        if unit == quantity.unit:
+            return quantity
+        return quantity.model_copy(update={"unit": unit})
+
+    return Annotated[Quantity, AfterValidator(canonical)]
 
 
 def _unit_or_quantity(decl: FieldDecl) -> Any:
@@ -129,10 +144,12 @@ def _unit_or_quantity(decl: FieldDecl) -> Any:
         if isinstance(data, dict) and data.get("value") is None and data.get("unit"):
             data = data["unit"]
         if isinstance(data, str):
-            return permitted_unit(units, data) or data
+            return permitted_unit(units, decl.canonical_unit(data)) or data
         return data
 
-    return Annotated[Quantity | Literal[tuple(units)], BeforeValidator(unwrap)]
+    return Annotated[
+        _canonical_quantity(decl) | Literal[tuple(units)], BeforeValidator(unwrap)
+    ]
 
 
 def _nothing_to_none(data: Any) -> Any:
@@ -197,6 +214,8 @@ def _field_definitions(
             annotation = _spoken_date_model(hints)
         elif decl.units and not optional:
             annotation = _with_permitted_unit(decl)
+        elif decl.type == "quantity":
+            annotation = _canonical_quantity(decl)
         elif decl.type == "reference" and not optional:
             annotation = Reference
         if optional and decl.type in ("quantity", "date"):
@@ -471,7 +490,8 @@ def lacks_unit(decl: FieldDecl, value: Any) -> bool:
         quantity = Quantity.model_validate(value)
     except ValidationError:
         return False  # unreadable altogether; the record model reports that
-    return permitted_unit(decl.units, quantity.unit or decl.unit) is None
+    unit = decl.canonical_unit(quantity.unit) or decl.unit
+    return permitted_unit(decl.units, unit) is None
 
 
 def unresolved(decl: FieldDecl, value: Any) -> bool:
@@ -501,7 +521,7 @@ def merge_answer(decl: FieldDecl, current: Any, answer: Any) -> Any:
     answer to anything.
     """
     if isinstance(answer, str) and decl.type == "quantity" and decl.units:
-        unit = permitted_unit(decl.units, answer)
+        unit = permitted_unit(decl.units, decl.canonical_unit(answer))
         if unit is not None:
             return with_unit(current, unit) if lacks_unit(decl, current) else current
     return answer
