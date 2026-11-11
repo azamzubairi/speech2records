@@ -64,12 +64,15 @@
 #                 describing two fields in terms of each other makes the model fuse them.
 #   clarify       the question to ask when missing; a generic one is generated otherwise
 #   default       "today" or a literal; applied by code after extraction, never by the model
+#   only_if_said  enum or boolean: a value is kept only if words stating it were said
+#                 (the chosen enum value itself; for a boolean one of its vocab_hints).
+#                 Enforced by code, because a model asked not to guess still does.
 #   vocab_hints   phrases to prime the transcriber with WHILE this field is being asked for
 #   provisional   true → not yet confirmed with the domain source; `s2r validate --strict` fails
 
 
 name: horticulture
-version: "3.2.0"
+version: "3.2.1"
 language: de
 
 description: >
@@ -472,6 +475,7 @@ record_types:
       type: enum
       enum_values: ["Schädling", "Krankheit", "Mangel", "Sonstiges"]
       required: false
+      only_if_said: true
       description: >
         Art des Befunds, nur wenn sie ausdrücklich gesagt wird, z. B. "eine
         Krankheit". Nie aus dem Befund ableiten: "Blattläuse" allein lässt die
@@ -589,6 +593,7 @@ record_types:
       label: "Abgeräumt"
       type: boolean
       required: false
+      only_if_said: true
       description: "Ob der Bestand damit vollständig abgeräumt ist."
       vocab_hints: ["abgeräumt"]
 

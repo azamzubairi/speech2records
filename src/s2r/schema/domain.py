@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
@@ -97,6 +97,20 @@ class FieldDecl(BaseModel):
     """Marks a declaration not yet confirmed with the domain source. Surfaced by
     validation so placeholder values cannot quietly become permanent."""
 
+    only_if_said: bool = False
+    """Keep an extracted value only if words stating it were said: for an
+    `enum`, the chosen value itself; for a `boolean`, one of `vocab_hints`.
+    A model asked not to guess still fills such fields from what is likely
+    (a category from the finding, "no" for an unmentioned yes/no); this
+    makes "not said, not recorded" a rule the code enforces."""
+
+    def stated_in(self, value: Any, utterance: str) -> bool:
+        """Whether `utterance` holds words that state `value` for this field."""
+        text = utterance.casefold()
+        if self.type == "enum":
+            return str(value).casefold() in text
+        return any(hint.casefold() in text for hint in self.vocab_hints)
+
     _unit_spellings: dict[str, str] = PrivateAttr(default_factory=dict)
     """Casefolded spelling -> the unit's stored spelling. Set by the domain from
     its `unit_spellings`, so every field shares one set."""
@@ -133,6 +147,16 @@ class FieldDecl(BaseModel):
                 f"field {self.name!r}: `references` is only meaningful for type "
                 "'reference'"
             )
+        if self.only_if_said:
+            if self.type not in ("enum", "boolean"):
+                raise ValueError(
+                    f"field {self.name!r}: only_if_said is for enum and boolean fields"
+                )
+            if self.type == "boolean" and not self.vocab_hints:
+                raise ValueError(
+                    f"field {self.name!r}: only_if_said on a boolean needs "
+                    "vocab_hints, the words that state it"
+                )
         if self.units is not None:
             if self.type != "quantity":
                 raise ValueError(

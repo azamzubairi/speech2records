@@ -17,6 +17,7 @@ Everything the pipeline knows about *what* is being documented lives in
 | `require_one_of` on a record type | a set of fields of which one must be filled; one question for the set |
 | `type: boolean` | a yes or no, stored as 1 or 0 |
 | `default: today` | filled in by code after extraction — never by the model |
+| `only_if_said` on an `enum` or `boolean` field | a value is kept only if the words stating it were said (the enum value itself, or one of the field's `vocab_hints`); enforced by code, not left to the model |
 | `repeat` | one row per spoken item, all sharing the header fields |
 | a master-data table (`id`, `fields`) | a SQLite table for a hand-maintained list, created empty, with its rules enforced by the database; no routing target and no extraction |
 | `language` | which `prompts/messages/<language>.yaml` is used, and the transcriber's language |

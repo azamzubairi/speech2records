@@ -36,6 +36,7 @@ from s2r.llm import build_agent
 from s2r.prompts import Prompts
 from s2r.schema import (
     UNCLEAR_FIELD,
+    FieldDecl,
     RecordTypeDecl,
     extraction_model,
     is_blank,
@@ -178,6 +179,9 @@ class Extractor:
         extraction = replace(
             extraction, unclear=tuple(dict.fromkeys([*extraction.unclear, *vague]))
         )
+        dropped = drop_unsaid(record_type, extraction, utterance)
+        if dropped:
+            log.info("Dropped %s: no words stating them were said", dropped)
         log.info(
             "Extracted %s: %d shared values, %d items, unclear %s",
             record_type.id,
@@ -186,6 +190,32 @@ class Extractor:
             list(extraction.unclear),
         )
         return extraction
+
+
+def drop_unsaid(
+    record_type: RecordTypeDecl, extraction: ExtractionResult, utterance: str
+) -> list[str]:
+    """Empty every `only_if_said` value that `utterance` does not state.
+
+    Returns the names emptied. Changes `extraction` in place: its value
+    dicts are the result's own.
+    """
+    dropped: list[str] = []
+    groups: list[tuple[list[FieldDecl], list[dict[str, Any]]]] = [
+        (record_type.fields, [extraction.values])
+    ]
+    if record_type.repeat is not None:
+        groups.append((record_type.repeat.fields, extraction.items))
+    for decls, holders in groups:
+        for decl in decls:
+            if not decl.only_if_said:
+                continue
+            for holder in holders:
+                value = holder.get(decl.name)
+                if not is_blank(value) and not decl.stated_in(value, utterance):
+                    holder[decl.name] = None
+                    dropped.append(decl.name)
+    return dropped
 
 
 def split_payload(

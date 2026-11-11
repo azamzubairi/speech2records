@@ -438,3 +438,13 @@ def test_a_unit_spelling_maps_to_the_stored_one() -> None:
 def test_a_spelling_given_for_two_units_is_rejected() -> None:
     with pytest.raises(ValidationError):
         _domain_with_spellings({"Töpfe": ["Topf"], "kg": ["topf"]})
+
+
+def test_only_if_said_is_for_enums_and_booleans() -> None:
+    with pytest.raises(ValidationError):
+        FieldDecl(name="x", label="X", type="string", only_if_said=True)
+    with pytest.raises(ValidationError):
+        FieldDecl(name="x", label="X", type="boolean", only_if_said=True)
+    FieldDecl(
+        name="x", label="X", type="boolean", only_if_said=True, vocab_hints=["ja"]
+    )

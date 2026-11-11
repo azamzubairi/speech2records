@@ -350,3 +350,79 @@ async def test_a_weekday_survives_in_an_irrigation_utterance(
     )
     assert dt.date.fromisoformat(str(result.values["datum"])).weekday() == 5
     assert str(result.values["giesswagen"]) == "Haus vier"
+
+
+# --- only what was said -------------------------------------------------------
+
+
+async def test_an_unmentioned_yes_no_field_stays_empty(
+    extractor: Extractor, domain: Domain
+) -> None:
+    result = await extractor.extract(
+        "Gestern aus Schiff zwölf, sechzig Bund an den Hofladen verkauft.",
+        domain.record_type("ernte_verkauf"),
+        today=SPOKEN_ON,
+    )
+    assert is_blank(result.values.get("abgeraeumt"))
+
+
+async def test_a_category_is_not_derived_from_the_finding(
+    extractor: Extractor, domain: Domain
+) -> None:
+    result = await extractor.extract(
+        "Haus drei kontrolliert, Schildläuse, wenig.",
+        domain.record_type("bonitur"),
+        today=SPOKEN_ON,
+    )
+    assert not is_blank(result.values.get("befund"))
+    assert is_blank(result.values.get("kategorie"))
+
+
+@pytest.mark.xfail(
+    reason="known limitation of the model: a percentage said for the speed fills a "
+    "missing dose; instructions did not change it (dev, 2026-11-11)",
+    strict=False,
+)
+async def test_a_missing_dose_is_not_taken_from_the_speed(
+    extractor: Extractor, domain: Domain
+) -> None:
+    result = await extractor.extract(
+        "Haus zwei mit Serenade gegen Mehltau gespritzt, fünfzig Prozent.",
+        domain.record_type("pflanzenschutz"),
+        today=SPOKEN_ON,
+    )
+    assert all(is_blank(item.get("menge")) for item in result.items)
+    assert is_blank(result.values.get("wassermenge"))
+
+
+@pytest.mark.xfail(
+    reason="known limitation of the model: the dose is sometimes kept in the name; "
+    "it then matches no product and is asked about (dev, 2026-11-11)",
+    strict=False,
+)
+async def test_a_product_name_carries_no_amount(
+    extractor: Extractor, domain: Domain
+) -> None:
+    result = await extractor.extract(
+        "Schiff zehn, NeemAzal zwei Milliliter pro Liter gegen Thripse.",
+        domain.record_type("pflanzenschutz"),
+        today=SPOKEN_ON,
+    )
+    names = [str(item.get("pflanzenschutzmittel")) for item in result.items]
+    assert names and all("Liter" not in name and "zwei" not in name for name in names)
+
+
+@pytest.mark.xfail(
+    reason="known limitation of the model: a size said in words stays in words; "
+    "instructions did not change it (dev, 2026-11-11)",
+    strict=False,
+)
+async def test_a_container_size_is_written_in_digits(
+    extractor: Extractor, domain: Domain
+) -> None:
+    result = await extractor.extract(
+        "In Haus vier Salbei getopft, hundert Töpfe, Elfer Topf.",
+        domain.record_type("pflanzung"),
+        today=SPOKEN_ON,
+    )
+    assert str(result.values.get("gefaess")) == "11er Topf"

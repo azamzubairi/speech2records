@@ -372,3 +372,38 @@ def test_a_quantity_is_stored_in_one_form_however_it_was_said(domain: Domain) ->
         "wassermenge": "2",
         "wassermenge_unit": "L/m²",
     }
+
+
+def test_an_empty_object_in_any_field_means_not_said(domain: Domain) -> None:
+    """Observed: `{value: null, unit: null}` in a text field after a misheard
+    dose. It must cost that field, not the whole utterance."""
+    record_type = domain.record_type("duengung")
+    extracted = extraction_model(record_type).model_validate(
+        {"bemerkung": {"value": None, "unit": None}, "giesswagen": {"name": None}}
+    )
+    assert extracted.model_dump()["bemerkung"] is None
+    assert extracted.model_dump()["giesswagen"] is None
+
+
+def test_a_value_nobody_said_is_not_kept(domain: Domain) -> None:
+    """A category or a yes/no the model filled without its words being said."""
+    from s2r.extraction.extractor import ExtractionResult, drop_unsaid
+
+    scouting = domain.record_type("bonitur")
+    guessed = ExtractionResult(
+        scouting, {"befund": "Blattläuse", "kategorie": "Schädling"}, []
+    )
+    assert drop_unsaid(scouting, guessed, "Haus vier, Blattläuse, wenig.") == [
+        "kategorie"
+    ]
+    assert guessed.values["kategorie"] is None
+    said = ExtractionResult(
+        scouting, {"befund": "Mehltau", "kategorie": "Krankheit"}, []
+    )
+    assert drop_unsaid(scouting, said, "Mehltau gefunden, eine Krankheit.") == []
+
+    harvest = domain.record_type("ernte_verkauf")
+    unasked = ExtractionResult(harvest, {"abgeraeumt": False}, [])
+    assert drop_unsaid(harvest, unasked, "Dreißig Kilo geerntet.") == ["abgeraeumt"]
+    denied = ExtractionResult(harvest, {"abgeraeumt": False}, [])
+    assert drop_unsaid(harvest, denied, "Dreißig Kilo, noch nicht abgeräumt.") == []

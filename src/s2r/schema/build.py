@@ -157,8 +157,9 @@ def _nothing_to_none(data: Any) -> Any:
 
     Shown a structured type, a small model sometimes writes "not said" as
     `{"value": null, "unit": null}` rather than `null` -- observed on a water
-    rate nobody mentioned. Refused, the whole extraction fails after its
-    retries; it carries no information, so it is read as the null it means.
+    rate nobody mentioned, and on a text field after a misheard dose. Refused,
+    the whole extraction fails after its retries; it carries no information,
+    so it is read as the null it means.
     """
     if isinstance(data, dict) and data and all(v is None for v in data.values()):
         return None
@@ -228,8 +229,14 @@ def _field_definitions(
                 None,
             )
         elif optional or not decl.required:
+            # An empty object means "not said" for any field, not only for a
+            # quantity: refused, it would cost the whole utterance, not one field.
             definitions[decl.name] = (
-                Annotated[annotation | None, Field(description=description)],
+                Annotated[
+                    annotation | None,
+                    BeforeValidator(_nothing_to_none),
+                    Field(description=description),
+                ],
                 None,
             )
         else:
