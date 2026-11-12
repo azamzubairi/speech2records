@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from s2r.extraction import split_payload
+from s2r.extraction import ExtractionResult, place_by_range, split_payload
 from s2r.schema import (
     UNCLEAR_FIELD,
     Quantity,
@@ -494,3 +494,64 @@ def test_a_plausible_range_is_matched_by_unit_and_size() -> None:
     assert not decl.takes(Decimal(4), "%")
     assert not decl.takes(Decimal("7.5"), "%")  # an integer field takes whole numbers
     assert not decl.takes(Decimal(70), "kg")
+
+
+def _two_fields_in_percent() -> RecordTypeDecl:
+    """A dose and a speed whose ranges in % overlap from 5 to 10."""
+    domain = Domain.model_validate(
+        {
+            "name": "probe",
+            "version": "1",
+            "language": "de",
+            "unit_spellings": {"%": ["Prozent"]},
+            "record_types": [
+                {
+                    "id": "spritzung",
+                    "label": "Spritzung",
+                    "description": "Ein Mittel ausgebracht.",
+                    "fields": [
+                        {
+                            "name": "menge",
+                            "label": "Menge",
+                            "type": "quantity",
+                            "units": ["%", "l/ha"],
+                            "plausible": {"%": [0, 10]},
+                        },
+                        {
+                            "name": "tempo",
+                            "label": "Tempo",
+                            "type": "decimal",
+                            "plausible": {"%": [5, 100]},
+                        },
+                    ],
+                }
+            ],
+        }
+    )
+    return domain.record_type("spritzung")
+
+
+@pytest.mark.parametrize(
+    ("utterance", "dose", "kept", "tempo", "ambiguous"),
+    [
+        ("Gespritzt, sieben Prozent.", "7 %", None, None, True),
+        ("Gespritzt, Menge sieben Prozent.", "7 Prozent", "7", None, False),
+        ("Gespritzt, siebzig Prozent.", "70 %", None, "70", False),
+        ("Gespritzt, drei Prozent.", "3 %", "3", None, False),
+    ],
+)
+def test_a_value_two_fields_could_take_is_settled_by_size_or_asked_about(
+    utterance: str, dose: str, kept: str | None, tempo: str | None, ambiguous: bool
+) -> None:
+    record_type = _two_fields_in_percent()
+    extraction = ExtractionResult(record_type, {"menge": dose}, [])
+    _, found = place_by_range(record_type, extraction, utterance)
+    menge = extraction.values["menge"]
+    assert (None if menge is None else Quantity.model_validate(menge).value) == (
+        None if kept is None else Decimal(kept)
+    )
+    moved = extraction.values.get("tempo")
+    assert (None if moved is None else Decimal(str(moved))) == (
+        None if tempo is None else Decimal(tempo)
+    )
+    assert [a.labels for a in found] == ([("Menge", "Tempo")] if ambiguous else [])

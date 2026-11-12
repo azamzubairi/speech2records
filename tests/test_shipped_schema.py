@@ -443,20 +443,11 @@ def _spraying(domain: Domain, dose: str, **shared: object) -> ExtractionResult:
             60,
             False,
         ),
-        # Could be either, nothing says which: asked about.
-        ("Cuprozin gespritzt, sieben Prozent.", "7 %", {}, None, None, True),
-        # Could be either, but the speed is said elsewhere: a dose.
-        (
-            "Cuprozin sieben Prozent, Stufe drei.",
-            "7 Prozent",
-            {"geschwindigkeit": 3},
-            "7",
-            3,
-            False,
-        ),
-        # Could be either, and the speaker said which.
-        ("Cuprozin, Menge sieben Prozent.", "7 %", {}, "7", None, False),
-        # Fits nothing: emptied, and asked for.
+        # Within the dose range, whatever else was said.
+        ("Cuprozin gespritzt, sieben Prozent.", "7 Prozent", {}, "7", None, False),
+        # Between the two ranges: neither, so emptied and asked for.
+        ("Cuprozin gespritzt, fünfzehn Prozent.", "15 %", {}, None, None, False),
+        # Above both: emptied and asked for.
         ("Cuprozin hundertfünfzig Prozent.", "150 %", {}, None, None, False),
         # A unit only one field takes is not judged.
         ("SWITCH ein Kilo pro Hektar.", "1 kg/ha", {}, "1", None, False),
@@ -482,5 +473,3 @@ def test_a_percentage_goes_to_the_field_its_size_fits(
     got = extraction.values.get("geschwindigkeit")
     assert (None if got is None else Decimal(str(got))) == speed
     assert bool(found) == ambiguous
-    if found:
-        assert found[0].labels == ("Menge", "Geschwindigkeit")

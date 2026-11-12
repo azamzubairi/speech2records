@@ -393,26 +393,20 @@ async def test_a_missing_dose_is_not_taken_from_the_speed(
     assert "menge" in result.missing_required()
 
 
-async def test_a_percentage_that_could_be_either_is_asked_about(
-    extractor: Extractor, clarifier: Clarifier, domain: Domain, prompts: Prompts
+async def test_an_answer_is_read_with_the_note_its_question_carried(
+    clarifier: Clarifier, domain: Domain, prompts: Prompts
 ) -> None:
-    """Seven percent fits a dose and a speed; the answer says which."""
-    record_type = domain.record_type("pflanzenschutz")
-    result = await extractor.extract(
-        "Schiff neun mit Cuprozin gespritzt, sieben Prozent.",
-        record_type,
-        today=SPOKEN_ON,
-    )
-    (ambiguity,) = result.ambiguous
-    assert ambiguity.labels == ("Menge", "Geschwindigkeit")
-    assert all(is_blank(item.get("menge")) for item in result.items)
+    """Asked whether 7 % was the dose or the speed, "the dose" means 7 %."""
     note = prompts.message(
         "session.which_field",
-        value=ambiguity.said,
-        labels=prompts.message("session.or").join(ambiguity.labels),
+        value="7 %",
+        labels=prompts.message("session.or").join(["Menge", "Geschwindigkeit"]),
     )
     answered = await clarifier.fill(
-        "Das war die Menge.", record_type, ["menge"], notes={"menge": note}
+        "Das war die Menge.",
+        domain.record_type("pflanzenschutz"),
+        ["menge"],
+        notes={"menge": note},
     )
     assert _quantity(answered["menge"]) == (Decimal("7"), "%")
 

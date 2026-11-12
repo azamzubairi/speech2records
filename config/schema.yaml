@@ -316,9 +316,9 @@ record_types:
         Geschwindigkeit des Gießwagens als Zahl. Sie wird als Stufe oder in
         Prozent genannt: "Stufe 3" ist 3, "60 Prozent" ist 60.
       vocab_hints: ["Stufe", "Prozent"]
-      # Stepless carts run from 1 to 100 % (master data). Doses in % stay at
-      # or below 10, so a value from 5 to 10 % could be either and is asked about.
-      plausible: {"%": [5, 100]}
+      # Speeds in % are 20 to 100, doses at most 10 (the holding). The ranges do
+      # not overlap; a value between them fits neither and is asked about.
+      plausible: {"%": [20, 100]}
 
     - &durchgaenge
       name: durchgaenge
