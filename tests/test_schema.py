@@ -523,6 +523,12 @@ def _two_fields_in_percent() -> RecordTypeDecl:
                             "type": "decimal",
                             "plausible": {"%": [5, 100]},
                         },
+                        {
+                            "name": "wasser",
+                            "label": "Wasser",
+                            "type": "quantity",
+                            "unit": "l/m2",
+                        },
                     ],
                 }
             ],
@@ -555,3 +561,23 @@ def test_a_value_two_fields_could_take_is_settled_by_size_or_asked_about(
         None if tempo is None else Decimal(tempo)
     )
     assert [a.labels for a in found] == ([("Menge", "Tempo")] if ambiguous else [])
+
+
+@pytest.mark.parametrize(
+    ("water", "kept", "tempo"),
+    [("70 %", None, "70"), ("2 l/m2", "2", None), ("2", "2", None)],
+)
+def test_a_value_in_another_fields_unit_is_not_kept_in_a_one_unit_field(
+    water: str, kept: str | None, tempo: str | None
+) -> None:
+    record_type = _two_fields_in_percent()
+    extraction = ExtractionResult(record_type, {"wasser": water}, [])
+    place_by_range(record_type, extraction, "")
+    got = extraction.values["wasser"]
+    assert (None if got is None else Quantity.model_validate(got).value) == (
+        None if kept is None else Decimal(kept)
+    )
+    moved = extraction.values.get("tempo")
+    assert (None if moved is None else Decimal(str(moved))) == (
+        None if tempo is None else Decimal(tempo)
+    )

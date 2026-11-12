@@ -247,10 +247,13 @@ def drop_unsaid(
 def place_by_range(
     record_type: RecordTypeDecl, extraction: ExtractionResult, utterance: str
 ) -> tuple[list[str], list[Ambiguity]]:
-    """Check every quantity against the ranges its unit has in this record type.
+    """Check every quantity against the units and ranges this record type declares.
 
     Where two fields take the same unit, a model puts a value in whichever is
-    more usual, not where it was said. The size settles most cases:
+    more usual, not where it was said; it also copies a value into a field
+    whose unit it cannot be in. A quantity in a unit its field does not take,
+    but another field declares, is not that field's value: it is treated as
+    not fitting its own field. Otherwise the size settles it:
 
     * it fits its own field only: kept;
     * it fits one other field only: moved there if that field is empty, else
@@ -271,7 +274,7 @@ def place_by_range(
         groups.append((record_type.repeat.fields, extraction.items))
     for decls, holders in groups:
         for decl in decls:
-            if decl.type != "quantity" or not decl.plausible:
+            if decl.type != "quantity" or not (decl.plausible or _one_unit(decl)):
                 continue
             for holder in holders:
                 change = _place(record_type, extraction.values, decl, holder, utterance)
@@ -292,8 +295,14 @@ def _place(
 ) -> str | Ambiguity | None:
     """Settle one value of `decl` in `holder`; see `place_by_range`."""
     quantity = _readable(holder.get(decl.name))
-    unit = decl.canonical_unit(quantity.unit) if quantity else None
-    if quantity is None or decl.plausible_range(unit) is None:
+    if quantity is None:
+        return None
+    unit = decl.canonical_unit(quantity.unit)
+    if _foreign(decl, unit, record_type):
+        fits_own = False
+    elif decl.plausible_range(unit) is not None:
+        fits_own = decl.takes(quantity.value, unit)
+    else:
         return None
     said = f"{format(quantity.value.normalize(), 'f')} {unit}"
     others = [
@@ -303,7 +312,7 @@ def _place(
     ]
     # A shared field that already holds another value is taken.
     free = [o for o in others if not _holds_other(shared, o, quantity.value)]
-    if decl.takes(quantity.value, unit):
+    if fits_own:
         if not free or (
             _names(decl, utterance) and not any(_names(o, utterance) for o in free)
         ):
@@ -316,6 +325,28 @@ def _place(
         shared[target.name] = _as_value(target, quantity, unit)
         return f"{decl.name} -> {target.name}: {said}"
     return f"{decl.name}: {said} fits no free field"
+
+
+def _one_unit(decl: FieldDecl) -> bool:
+    """Whether `decl` is a quantity held in one declared unit only."""
+    return decl.unit is not None and not decl.units
+
+
+def _foreign(decl: FieldDecl, unit: str | None, record_type: RecordTypeDecl) -> bool:
+    """Whether `unit` cannot be `decl`'s, being another unit this record type
+    declares. A spelling the domain does not know is left alone: it may be the
+    field's own unit, said in words no one listed."""
+    if not _one_unit(decl) or unit is None or decl.unit is None:
+        return False
+    if unit.casefold() == decl.unit.casefold():
+        return False
+    declared = {
+        known.casefold()
+        for field in record_type.all_fields
+        for known in [field.unit, *(field.units or []), *field.plausible]
+        if known
+    }
+    return unit.casefold() in declared
 
 
 def _readable(value: Any) -> Quantity | None:

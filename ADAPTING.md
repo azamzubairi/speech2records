@@ -12,7 +12,7 @@ Everything the pipeline knows about *what* is being documented lives in
 | `clarify` | the question the speaker hears for that field |
 | `vocab_hints` | phrases the transcriber is primed with *while that field is being asked for* |
 | `description` on a field | guidance the extraction model sees inside its output schema |
-| `unit` on a `quantity` field | the expected unit, stored in a `<name>_unit` column and shown in the question |
+| `unit` on a `quantity` field | the expected unit, stored in a `<name>_unit` column and shown in the question; a value in another unit the record type declares is not kept in this field |
 | `units` on a `quantity` field | the permitted units; a number without one of them is asked for its unit alone |
 | `require_one_of` on a record type | a set of fields of which one must be filled; one question for the set |
 | `type: boolean` | a yes or no, stored as 1 or 0 |

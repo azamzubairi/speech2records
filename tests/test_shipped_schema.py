@@ -473,3 +473,42 @@ def test_a_percentage_goes_to_the_field_its_size_fits(
     got = extraction.values.get("geschwindigkeit")
     assert (None if got is None else Decimal(str(got))) == speed
     assert bool(found) == ambiguous
+
+
+@pytest.mark.parametrize(
+    ("record_type_id", "water", "kept", "speed"),
+    [
+        # The dose copied into the water amount: not a water amount.
+        ("pflanzenschutz", "10 %", None, None),
+        # A water amount in its own unit, however it was spelled.
+        ("pflanzenschutz", "0,1 L/m²", "0.1", None),
+        ("pflanzenschutz", "0,1 Liter pro Quadratmeter", "0.1", None),
+        # A spelling nobody listed may be the field's own unit: left alone.
+        ("pflanzenschutz", "2 Liter je Quadratmeter", "2", None),
+        # A speed in % written into the water amount: moved to the speed.
+        ("bewaesserung", "40 %", None, 40),
+    ],
+)
+def test_a_value_in_a_unit_its_field_cannot_take_is_not_kept_there(
+    domain: Domain,
+    record_type_id: str,
+    water: str,
+    kept: str | None,
+    speed: int | None,
+) -> None:
+    record_type = domain.record_type(record_type_id)
+    items = (
+        [{"pflanzenschutzmittel": "Serenade", "menge": "10 %"}]
+        if record_type.repeat
+        else []
+    )
+    extraction = ExtractionResult(record_type, {"wassermenge": water}, items)
+    place_by_range(record_type, extraction, "")
+    got = extraction.values["wassermenge"]
+    assert (None if got is None else Quantity.model_validate(got).value) == (
+        None if kept is None else Decimal(kept)
+    )
+    moved = extraction.values.get("geschwindigkeit")
+    assert (None if moved is None else Decimal(str(moved))) == speed
+    for item in extraction.items:
+        assert Quantity.model_validate(item["menge"]).value == 10
