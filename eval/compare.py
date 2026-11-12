@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 from gold_schema import ROOT
-from score import METRICS, Scored, _domain_terms, _gold, _rows, _score
+from score import METRICS, Scored, _domain_terms, _gold_of, _rows, _score
 
 from s2r.eval.rules import load_rules
 
@@ -73,7 +73,7 @@ def main() -> int:
 def _scored(path: Path) -> dict[tuple[str, ...], Scored]:
     meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
     rules = load_rules(ROOT / "config" / "eval.yaml")
-    gold, terms = _gold(meta["set"]), _domain_terms(rules)
+    gold, terms = _gold_of(meta), _domain_terms(rules)
     rows, _ = _rows(path)
     audio = meta["input"] == "audio"
     return {

@@ -33,7 +33,7 @@ from collections import Counter
 from pathlib import Path
 
 from gold_schema import ROOT, GoldItem
-from score import Scored, _domain_terms, _gold, _rows, _score, normalise
+from score import Scored, _domain_terms, _gold_of, _rows, _score, normalise
 
 from s2r.eval.rules import Rules, load_rules
 
@@ -64,7 +64,7 @@ def main() -> int:
 
     rules = load_rules(ROOT / "config" / "eval.yaml")
     meta = json.loads(args.audio.with_suffix(".json").read_text(encoding="utf-8"))
-    gold = _gold(meta["set"])
+    gold = _gold_of(meta)
     terms = _domain_terms(rules)
 
     def scored(path: Path, audio: bool) -> list[Scored]:

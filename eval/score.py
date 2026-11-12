@@ -127,7 +127,7 @@ def main() -> int:
 
     meta = json.loads(args.results.with_suffix(".json").read_text(encoding="utf-8"))
     rules = load_rules(ROOT / "config" / "eval.yaml")
-    gold = _gold(meta["set"])
+    gold = _gold_of(meta)
     rows, failed = _rows(args.results)
     audio = meta["input"] == "audio"
     terms = _domain_terms(rules)
@@ -168,8 +168,13 @@ def main() -> int:
 # -- reading -------------------------------------------------------------
 
 
-def _gold(split: str) -> dict[str, GoldItem]:
-    lines = (HERE / f"gold_{split}.jsonl").read_text(encoding="utf-8").splitlines()
+def _gold_of(meta: dict[str, Any]) -> dict[str, GoldItem]:
+    """The gold labels a run was made against: its own file if it named one."""
+    return _gold(Path(meta.get("gold") or HERE / f"gold_{meta['set']}.jsonl"))
+
+
+def _gold(path: Path) -> dict[str, GoldItem]:
+    lines = path.read_text(encoding="utf-8").splitlines()
     items = [GoldItem.model_validate_json(line) for line in lines if line.strip()]
     return {item.phrase_id: item for item in items}
 

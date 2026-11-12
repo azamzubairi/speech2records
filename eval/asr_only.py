@@ -44,6 +44,7 @@ from run_eval import (
     _gold,
     _now,
     _write_json,
+    default_gold,
 )
 from score import _domain_terms, _edits, _term_weights, _weighted_edits, normalise
 
@@ -71,7 +72,7 @@ def main() -> int:
     domain = load_domain(settings.paths.schema_file)
     prompts = load_prompts(settings, domain)
     rules = load_rules(ROOT / "config" / "eval.yaml")
-    gold = _gold(args.set)
+    gold = _gold(default_gold(args.set))
     rows = _manifest_rows(args.manifest, gold)[: args.limit]
     bare = domain.model_copy(update={"asr_prompt": ""})
     caches = {
@@ -297,7 +298,7 @@ def _metadata(
         "domain_prompt": domain.asr_prompt.strip(),
         "schema": f"{domain.name} {domain.version}",
         "eval_rules_version": rules.version,
-        "dataset_version": _dataset_version([args.manifest], args.set),
+        "dataset_version": _dataset_version([args.manifest], default_gold(args.set)),
         "python": platform.python_version(),
     }
 

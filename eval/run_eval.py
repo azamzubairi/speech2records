@@ -163,14 +163,15 @@ def main() -> int:
     settings = load_settings()
     domain = load_domain(settings.paths.schema_file)
     prompts = load_prompts(settings, domain)
-    gold = _gold(args.set)
+    gold_path = args.gold or default_gold(args.set)
+    gold = _gold(gold_path)
     items = _items(args.manifest, gold, once=args.input != "audio")[: args.limit]
     if not items:
         log.error("No phrase of the %s set is in the given manifests.", args.set)
         return 1
 
     csv_path = args.resume or RESULTS / f"{_now():%Y%m%dT%H%M%S}_{args.input}.csv"
-    meta = _metadata(args, settings, domain, csv_path)
+    meta = _metadata(args, settings, domain, csv_path, gold_path)
     done = _finished(csv_path)
     log.info(
         "%d inputs x %d repeats; %d already done", len(items), args.repeats, len(done)
@@ -216,6 +217,12 @@ def _parse() -> argparse.Namespace:
         help="utterances per record, the phrase included; 1 = no clarification",
     )
     parser.add_argument("--resume", type=Path, help="a results CSV to finish")
+    parser.add_argument(
+        "--gold",
+        type=Path,
+        help="gold labels to use instead of eval/gold_<set>.jsonl, e.g. a "
+        "perturbed copy; the scorer reads it from the run's metadata",
+    )
     return parser.parse_args()
 
 
@@ -357,8 +364,12 @@ def _finished(csv_path: Path) -> set[tuple[str, str, int]]:
         }
 
 
-def _gold(split: str) -> dict[str, GoldItem]:
-    path = HERE / f"gold_{split}.jsonl"
+def default_gold(split: str) -> Path:
+    """The gold labels of a set, unless a run names others."""
+    return HERE / f"gold_{split}.jsonl"
+
+
+def _gold(path: Path) -> dict[str, GoldItem]:
     lines = path.read_text(encoding="utf-8").splitlines()
     items = [GoldItem.model_validate_json(line) for line in lines if line.strip()]
     return {item.phrase_id: item for item in items}
@@ -425,7 +436,11 @@ def _cell(connection: sqlite3.Connection, decl: MasterFieldDecl, value: Any) -> 
 
 
 def _metadata(
-    args: argparse.Namespace, settings: Settings, domain: Domain, csv_path: Path
+    args: argparse.Namespace,
+    settings: Settings,
+    domain: Domain,
+    csv_path: Path,
+    gold_path: Path,
 ) -> dict[str, Any]:
     """What this run used. A resumed run keeps the first run's record and
     notes each restart; a restart under different software is refused."""
@@ -464,15 +479,16 @@ def _metadata(
             "llm_settings": settings.llm.model_dump(mode="json"),
             "whisper_settings": settings.whisper.model_dump(mode="json"),
             "schema": f"{domain.name} {domain.version}",
-            "dataset_version": _dataset_version(args.manifest, args.set),
+            "gold": str(gold_path.resolve()),
+            "dataset_version": _dataset_version(args.manifest, gold_path),
             "python": platform.python_version(),
         }
     _write_json(path, meta)
     return meta
 
 
-def _dataset_version(manifests: list[Path], split: str) -> str:
-    files = [HERE / f"gold_{split}.jsonl", *manifests]
+def _dataset_version(manifests: list[Path], gold_path: Path) -> str:
+    files = [gold_path, *manifests]
     return _sha("".join(_sha(f.read_text(encoding="utf-8")) for f in files))[:12]
 
 
