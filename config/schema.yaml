@@ -77,7 +77,7 @@
 
 
 name: horticulture
-version: "3.2.2"
+version: "3.2.3"
 language: de
 
 description: >
@@ -371,8 +371,11 @@ record_types:
         description: "Menge des ausgebrachten Mittels: die Zahl und die Einheit, so wie genannt."
         clarify: "Welche Menge, in Prozent, ml/L, L/ha oder kg/ha?"
         vocab_hints: ["Prozent"]
-        # Doses in % are at most 10 (the holding); see geschwindigkeit.
-        plausible: {"%": [0, 10]}
+        # Upper bounds catch gross errors (x10, x1000), never a real dose. % is
+        # the holding's bound (see geschwindigkeit). The others are about 2-5x
+        # the highest approved rates found for the holding's products in 2025
+        # registers and labels: 3 ml/L (0.3 %), 8 L/ha, 1 kg/ha.
+        plausible: {"%": [0, 10], "ml/L": [0, 10], "L/ha": [0, 20], "kg/ha": [0, 5]}
 
 - id: duengung
   label: "Düngung"

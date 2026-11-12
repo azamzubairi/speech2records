@@ -449,8 +449,13 @@ def _spraying(domain: Domain, dose: str, **shared: object) -> ExtractionResult:
         ("Cuprozin gespritzt, fünfzehn Prozent.", "15 %", {}, None, None, False),
         # Above both: emptied and asked for.
         ("Cuprozin hundertfünfzig Prozent.", "150 %", {}, None, None, False),
-        # A unit only one field takes is not judged.
+        # Other dose units: a real dose is kept, a gross error is not.
         ("SWITCH ein Kilo pro Hektar.", "1 kg/ha", {}, "1", None, False),
+        ("SWITCH ein Kilo pro Hektar.", "1000 kg/ha", {}, None, None, False),
+        ("Serenade acht Liter pro Hektar.", "8 L/ha", {}, "8", None, False),
+        ("Serenade achtzig Liter pro Hektar.", "80 L/ha", {}, None, None, False),
+        ("NeemAzal drei Milliliter pro Liter.", "3 ml/L", {}, "3", None, False),
+        ("NeemAzal dreißig Milliliter pro Liter.", "30 ml/L", {}, None, None, False),
     ],
 )
 def test_a_percentage_goes_to_the_field_its_size_fits(
