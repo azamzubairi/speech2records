@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -111,6 +112,33 @@ class FieldDecl(BaseModel):
             return str(value).casefold() in text
         return any(hint.casefold() in text for hint in self.vocab_hints)
 
+    plausible: dict[str, tuple[Decimal, Decimal]] = Field(default_factory=dict)
+    """Per unit, the lowest and highest value this field takes when said in
+    that unit: `{"%": [0, 10]}`. For a `quantity`, the unit is one it permits;
+    for an `integer` or `decimal`, it is the unit the number may be said in.
+    Where two fields of a record type take the same unit, the size of a value
+    decides which one it is; a value that fits both, with nothing said to tell
+    them apart, is asked about."""
+
+    def plausible_range(self, unit: str | None) -> tuple[Decimal, Decimal] | None:
+        """The declared range for values said in `unit`, if there is one."""
+        if unit is None:
+            return None
+        wanted = unit.casefold()
+        return next(
+            (span for key, span in self.plausible.items() if key.casefold() == wanted),
+            None,
+        )
+
+    def takes(self, value: Decimal, unit: str | None) -> bool:
+        """Whether `value`, said in `unit`, lies in this field's range for it."""
+        span = self.plausible_range(unit)
+        if span is None:
+            return False
+        if self.type == "integer" and value != value.to_integral_value():
+            return False
+        return span[0] <= value <= span[1]
+
     _unit_spellings: dict[str, str] = PrivateAttr(default_factory=dict)
     """Casefolded spelling -> the unit's stored spelling. Set by the domain from
     its `unit_spellings`, so every field shares one set."""
@@ -157,6 +185,7 @@ class FieldDecl(BaseModel):
                     f"field {self.name!r}: only_if_said on a boolean needs "
                     "vocab_hints, the words that state it"
                 )
+        self._check_plausible()
         if self.units is not None:
             if self.type != "quantity":
                 raise ValueError(
@@ -170,6 +199,27 @@ class FieldDecl(BaseModel):
                     f"field {self.name!r}: unit {self.unit!r} is not one of its units"
                 )
         return self
+
+    def _check_plausible(self) -> None:
+        if not self.plausible:
+            return
+        if self.type not in ("quantity", "integer", "decimal"):
+            raise ValueError(
+                f"field {self.name!r}: plausible is for quantity, integer and "
+                "decimal fields"
+            )
+        permitted = [u.casefold() for u in [*(self.units or []), self.unit or ""] if u]
+        for unit, (low, high) in self.plausible.items():
+            if self.type == "quantity" and unit.casefold() not in permitted:
+                raise ValueError(
+                    f"field {self.name!r}: plausible names {unit!r}, which is not "
+                    "one of its units"
+                )
+            if low > high:
+                raise ValueError(
+                    f"field {self.name!r}: plausible range for {unit!r} runs from "
+                    f"{low} down to {high}"
+                )
 
     @property
     def question(self) -> str:

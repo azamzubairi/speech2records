@@ -18,6 +18,7 @@ Everything the pipeline knows about *what* is being documented lives in
 | `type: boolean` | a yes or no, stored as 1 or 0 |
 | `default: today` | filled in by code after extraction — never by the model |
 | `only_if_said` on an `enum` or `boolean` field | a value is kept only if the words stating it were said (the enum value itself, or one of the field's `vocab_hints`); enforced by code, not left to the model |
+| `plausible` on a `quantity`, `integer` or `decimal` field | per unit, the lowest and highest value the field takes when said in that unit; where two fields take the same unit, a value goes to the one it fits, is emptied if it fits none, and is asked about ("which of the two?") if it fits both and the speaker named neither |
 | `repeat` | one row per spoken item, all sharing the header fields |
 | a master-data table (`id`, `fields`) | a SQLite table for a hand-maintained list, created empty, with its rules enforced by the database; no routing target and no extraction |
 | `language` | which `prompts/messages/<language>.yaml` is used, and the transcriber's language |

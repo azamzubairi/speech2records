@@ -76,6 +76,9 @@ class Draft:
     corrected: set[tuple[int | None, str]] = field(default_factory=set)
     """Values entered by hand rather than spoken, as (item index, field name);
     the index is None for a shared field."""
+    notes: dict[str, str] = field(default_factory=dict)
+    """Per field, what to add to its question: a value that was said but could
+    belong to more than one field."""
 
     def missing_required(self) -> list[str]:
         result = ExtractionResult(
@@ -408,6 +411,13 @@ class Session:
         )
         self.capture_ids = []
         draft.apply_defaults(today=self.today, skip=extraction.unclear)
+        or_word = self.prompts.message("session.or")
+        for ambiguity in extraction.ambiguous:
+            draft.notes[ambiguity.field_name] = self.prompts.message(
+                "session.which_field",
+                value=ambiguity.said,
+                labels=or_word.join(ambiguity.labels),
+            )
         self.draft = draft
         return self._next_turn()
 
@@ -422,6 +432,7 @@ class Session:
             missing,
             self.draft.awaiting_unit(),
             today=self.today,
+            notes=self.draft.notes,
         )
 
         repeat = record_type.repeat
@@ -483,7 +494,7 @@ class Session:
         asked for with the list's entries, or told that the list is empty."""
         assert self.draft is not None
         record_type = self.draft.record_type
-        notes: dict[str, str] = {}
+        notes = dict(self.draft.notes)
         for name in missing:
             decl = record_type.field(name)
             if decl.type != "reference" or decl.references is None:

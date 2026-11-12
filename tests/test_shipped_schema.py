@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -18,9 +19,11 @@ import pytest
 from s2r.clarification import questions_for
 from s2r.config import load_settings
 from s2r.eval.rules import Rules, load_rules
+from s2r.extraction import ExtractionResult, place_by_range
 from s2r.persistence import Database, encode_value
 from s2r.schema import (
     Domain,
+    Quantity,
     extraction_model,
     lacks_unit,
     load_domain,
@@ -407,3 +410,77 @@ def test_a_value_nobody_said_is_not_kept(domain: Domain) -> None:
     assert drop_unsaid(harvest, unasked, "Dreißig Kilo geerntet.") == ["abgeraeumt"]
     denied = ExtractionResult(harvest, {"abgeraeumt": False}, [])
     assert drop_unsaid(harvest, denied, "Dreißig Kilo, noch nicht abgeräumt.") == []
+
+
+def _spraying(domain: Domain, dose: str, **shared: object) -> ExtractionResult:
+    return ExtractionResult(
+        domain.record_type("pflanzenschutz"),
+        dict(shared),
+        [{"pflanzenschutzmittel": "Cuprozin", "menge": dose}],
+    )
+
+
+@pytest.mark.parametrize(
+    ("utterance", "dose", "shared", "kept", "speed", "ambiguous"),
+    [
+        # Too large for a dose, a speed: moved, and the dose is asked for.
+        ("Mit Cuprozin gespritzt, siebzig Prozent.", "70 %", {}, None, 70, False),
+        # The speed already holds it: only the dose is emptied.
+        (
+            "Cuprozin, siebzig Prozent.",
+            "70 %",
+            {"geschwindigkeit": 70},
+            None,
+            70,
+            False,
+        ),
+        # A dose and a speed, each fitting only its own field.
+        (
+            "Cuprozin null Komma vier Prozent, sechzig Prozent.",
+            "0,4 %",
+            {"geschwindigkeit": 60},
+            "0.4",
+            60,
+            False,
+        ),
+        # Could be either, nothing says which: asked about.
+        ("Cuprozin gespritzt, sieben Prozent.", "7 %", {}, None, None, True),
+        # Could be either, but the speed is said elsewhere: a dose.
+        (
+            "Cuprozin sieben Prozent, Stufe drei.",
+            "7 Prozent",
+            {"geschwindigkeit": 3},
+            "7",
+            3,
+            False,
+        ),
+        # Could be either, and the speaker said which.
+        ("Cuprozin, Menge sieben Prozent.", "7 %", {}, "7", None, False),
+        # Fits nothing: emptied, and asked for.
+        ("Cuprozin hundertfünfzig Prozent.", "150 %", {}, None, None, False),
+        # A unit only one field takes is not judged.
+        ("SWITCH ein Kilo pro Hektar.", "1 kg/ha", {}, "1", None, False),
+    ],
+)
+def test_a_percentage_goes_to_the_field_its_size_fits(
+    domain: Domain,
+    utterance: str,
+    dose: str,
+    shared: dict[str, object],
+    kept: str | None,
+    speed: int | None,
+    ambiguous: bool,
+) -> None:
+    """Dose and speed are both said in %; the declared ranges tell them apart."""
+    extraction = _spraying(domain, dose, **shared)
+    _, found = place_by_range(extraction.record_type, extraction, utterance)
+    menge = extraction.items[0]["menge"]
+    if kept is None:
+        assert menge is None
+    else:
+        assert Quantity.model_validate(menge).value == Decimal(kept)
+    got = extraction.values.get("geschwindigkeit")
+    assert (None if got is None else Decimal(str(got))) == speed
+    assert bool(found) == ambiguous
+    if found:
+        assert found[0].labels == ("Menge", "Geschwindigkeit")

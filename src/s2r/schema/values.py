@@ -84,6 +84,8 @@ class Quantity(BaseModel):
                 # A dict whose value still carries the unit, e.g. {"value": "0,1%"}.
                 if isinstance(raw_value, str) and not unit:
                     return cls._split(raw_value)
+                if isinstance(raw_value, str):
+                    return cls._unit_said_twice(raw_value, unit)
                 return {"value": parse_decimal(raw_value), "unit": _clean_unit(unit)}
             return data
         if isinstance(data, str | int | float | Decimal):
@@ -99,6 +101,24 @@ class Quantity(BaseModel):
             raise ValueError(f"cannot read a quantity from {raw!r}")
         number, unit = match.groups()
         return {"value": parse_decimal(number), "unit": _clean_unit(unit)}
+
+    @classmethod
+    def _unit_said_twice(cls, raw: str, unit: Any) -> dict[str, Any]:
+        """`{"value": "7%", "unit": "%"}`: the unit in the number and beside it.
+
+        One value, written twice, is accepted. Two different units for one
+        number are refused: choosing between them would be a guess.
+        """
+        split = cls._split(raw)
+        given = _clean_unit(unit)
+        inner = split["unit"]
+        if (
+            inner is not None
+            and given is not None
+            and inner.casefold() != given.casefold()
+        ):
+            raise ValueError(f"two units for one number: {raw!r} and {unit!r}")
+        return {"value": split["value"], "unit": given or inner}
 
     @field_serializer("value")
     def _serialize_value(self, value: Decimal) -> str:

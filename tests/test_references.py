@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -164,6 +164,7 @@ class StubClarifier:
         awaiting_unit: Sequence[str] = (),
         *,
         today: dt.date | None = None,
+        notes: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         answer = self.answers.pop(0) if self.answers else {}
         return {k: v for k, v in answer.items() if k in missing}

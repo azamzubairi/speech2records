@@ -14,6 +14,8 @@ session:
   no_such_field: "Dieses Feld gibt es in diesem Datensatz nicht."
   correction_invalid: "Der Wert passt nicht zu {label}. Der Entwurf ist unverändert."
   no_entries: "(Für {label} ist noch nichts eingetragen.)"
+  which_field: "Gesagt wurde {value}: {labels}?"
+  or: " oder "
   invalid: "Der Datensatz ist ungültig und wurde nicht gespeichert: {errors}"
   saved: "{count} Datensatz/Datensätze gespeichert."
 

@@ -20,7 +20,7 @@ import asyncio
 import dataclasses
 import datetime as dt
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -116,10 +116,11 @@ class _TimedClarifier(Clarifier):
         awaiting_unit: Sequence[str] = (),
         *,
         today: dt.date | None = None,
+        notes: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         with self._clock.stage("clarification"):
             return await self._inner.fill(
-                utterance, record_type, missing, awaiting_unit, today=today
+                utterance, record_type, missing, awaiting_unit, today=today, notes=notes
             )
 
 

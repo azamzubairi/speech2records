@@ -11,7 +11,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -21,7 +21,7 @@ import pytest
 from s2r.asr import build_prompt
 from s2r.clarification import Turn, questions_for
 from s2r.config import Settings
-from s2r.extraction import ExtractionResult
+from s2r.extraction import Ambiguity, ExtractionResult
 from s2r.persistence import Database
 from s2r.prompts import Prompts, load_prompts
 from s2r.render import parse_value
@@ -89,6 +89,7 @@ class StubClarifier:
         awaiting_unit: Sequence[str] = (),
         *,
         today: dt.date | None = None,
+        notes: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         self.today = today
         self.asked.append(list(missing))
@@ -899,3 +900,72 @@ def test_typed_text_the_record_would_refuse_is_refused(
 ) -> None:
     with pytest.raises(ValueError):
         strict_value(decl, parse_value(decl, typed, ("ja", "nein")))
+
+
+class AmbiguousExtractor(StubExtractor):
+    """Returns `values` with one value taken out as could-be-either."""
+
+    def __init__(self, values: dict[str, Any], ambiguity: Ambiguity) -> None:
+        super().__init__(values)
+        self.ambiguity = ambiguity
+
+    async def extract(
+        self,
+        utterance: str,
+        record_type: RecordTypeDecl,
+        *,
+        today: dt.date | None = None,
+    ) -> ExtractionResult:
+        result = await super().extract(utterance, record_type, today=today)
+        return dataclasses.replace(result, ambiguous=(self.ambiguity,))
+
+
+class NotingClarifier(StubClarifier):
+    def __init__(self) -> None:
+        super().__init__({})
+        self.notes: list[dict[str, str]] = []
+
+    async def fill(
+        self,
+        utterance: str,
+        record_type: RecordTypeDecl,
+        missing: list[str],
+        awaiting_unit: Sequence[str] = (),
+        *,
+        today: dt.date | None = None,
+        notes: Mapping[str, str] | None = None,
+    ) -> dict[str, Any]:
+        self.notes.append(dict(notes or {}))
+        return {}
+
+
+@pytest.mark.anyio
+async def test_a_value_that_could_be_either_field_is_asked_about_by_name(
+    domain: Domain, prompts: Prompts
+) -> None:
+    """The question says what was heard, and the answer is read with it."""
+    record_type = domain.record_type("bewaesserung")
+    values = {k: v for k, v in COMPLETE_BEWAESSERUNG.items() if k != "volumenstrom"}
+    clarifier = NotingClarifier()
+    session = Session(
+        Settings(),
+        domain,
+        prompts,
+        router=StubRouter(record_type),  # type: ignore[arg-type]
+        extractor=AmbiguousExtractor(  # type: ignore[arg-type]
+            values,
+            Ambiguity("volumenstrom", "12 l/min", ("Volumenstrom", "Durchfluss")),
+        ),
+        clarifier=clarifier,  # type: ignore[arg-type]
+    )
+    turn = await session.submit("Gießwagen zwei, Beet drei, Stufe zwei, zwölf.")
+    assert turn.kind == "question"
+    (question,) = turn.questions
+    note = prompts.message(
+        "session.which_field",
+        value="12 l/min",
+        labels=prompts.message("session.or").join(["Volumenstrom", "Durchfluss"]),
+    )
+    assert question.text.endswith(note)
+    await session.submit("Der Volumenstrom.")
+    assert clarifier.notes == [{"volumenstrom": note}]

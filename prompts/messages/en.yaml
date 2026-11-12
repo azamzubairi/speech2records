@@ -14,6 +14,8 @@ session:
   no_such_field: "This record has no such field."
   correction_invalid: "That value is not valid for {label}. The draft is unchanged."
   no_entries: "(Nothing has been entered for {label} yet.)"
+  which_field: "{value} was said: {labels}?"
+  or: " or "
   invalid: "The record is invalid and was not saved: {errors}"
   saved: "{count} record(s) saved."
 

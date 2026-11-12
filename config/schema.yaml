@@ -67,12 +67,17 @@
 #   only_if_said  enum or boolean: a value is kept only if words stating it were said
 #                 (the chosen enum value itself; for a boolean one of its vocab_hints).
 #                 Enforced by code, because a model asked not to guess still does.
+#   plausible     quantity, integer or decimal: per unit, the lowest and highest value
+#                 the field takes when said in that unit, e.g. { "%": [0, 10] }. Where
+#                 two fields of a record type take the same unit, the size decides: a
+#                 value is moved to the one field it fits, emptied if it fits none, and
+#                 asked about if it fits both and the speaker named neither field.
 #   vocab_hints   phrases to prime the transcriber with WHILE this field is being asked for
 #   provisional   true → not yet confirmed with the domain source; `s2r validate --strict` fails
 
 
 name: horticulture
-version: "3.2.1"
+version: "3.2.2"
 language: de
 
 description: >
@@ -311,6 +316,9 @@ record_types:
         Geschwindigkeit des Gießwagens als Zahl. Sie wird als Stufe oder in
         Prozent genannt: "Stufe 3" ist 3, "60 Prozent" ist 60.
       vocab_hints: ["Stufe", "Prozent"]
+      # Stepless carts run from 1 to 100 % (master data). Doses in % stay at
+      # or below 10, so a value from 5 to 10 % could be either and is asked about.
+      plausible: {"%": [5, 100]}
 
     - &durchgaenge
       name: durchgaenge
@@ -363,6 +371,8 @@ record_types:
         description: "Menge des ausgebrachten Mittels: die Zahl und die Einheit, so wie genannt."
         clarify: "Welche Menge, in Prozent, ml/L, L/ha oder kg/ha?"
         vocab_hints: ["Prozent"]
+        # Doses in % are at most 10 (the holding); see geschwindigkeit.
+        plausible: {"%": [0, 10]}
 
 - id: duengung
   label: "Düngung"

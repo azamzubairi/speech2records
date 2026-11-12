@@ -378,14 +378,10 @@ async def test_a_category_is_not_derived_from_the_finding(
     assert is_blank(result.values.get("kategorie"))
 
 
-@pytest.mark.xfail(
-    reason="known limitation of the model: a percentage said for the speed fills a "
-    "missing dose; instructions did not change it (dev, 2026-11-11)",
-    strict=False,
-)
 async def test_a_missing_dose_is_not_taken_from_the_speed(
     extractor: Extractor, domain: Domain
 ) -> None:
+    """The model puts the percentage in the dose; its size makes it the speed."""
     result = await extractor.extract(
         "Haus zwei mit Serenade gegen Mehltau gespritzt, fünfzig Prozent.",
         domain.record_type("pflanzenschutz"),
@@ -393,6 +389,42 @@ async def test_a_missing_dose_is_not_taken_from_the_speed(
     )
     assert all(is_blank(item.get("menge")) for item in result.items)
     assert is_blank(result.values.get("wassermenge"))
+    assert Decimal(str(result.values["geschwindigkeit"])) == 50
+    assert "menge" in result.missing_required()
+
+
+async def test_a_percentage_that_could_be_either_is_asked_about(
+    extractor: Extractor, clarifier: Clarifier, domain: Domain, prompts: Prompts
+) -> None:
+    """Seven percent fits a dose and a speed; the answer says which."""
+    record_type = domain.record_type("pflanzenschutz")
+    result = await extractor.extract(
+        "Schiff neun mit Cuprozin gespritzt, sieben Prozent.",
+        record_type,
+        today=SPOKEN_ON,
+    )
+    (ambiguity,) = result.ambiguous
+    assert ambiguity.labels == ("Menge", "Geschwindigkeit")
+    assert all(is_blank(item.get("menge")) for item in result.items)
+    note = prompts.message(
+        "session.which_field",
+        value=ambiguity.said,
+        labels=prompts.message("session.or").join(ambiguity.labels),
+    )
+    answered = await clarifier.fill(
+        "Das war die Menge.", record_type, ["menge"], notes={"menge": note}
+    )
+    assert _quantity(answered["menge"]) == (Decimal("7"), "%")
+
+
+async def test_a_whole_percentage_answer_is_read(
+    clarifier: Clarifier, domain: Domain
+) -> None:
+    """The model writes the unit twice for these: {"value": "3%", "unit": "%"}."""
+    answered = await clarifier.fill(
+        "Drei Prozent.", domain.record_type("pflanzenschutz"), ["menge"]
+    )
+    assert _quantity(answered["menge"]) == (Decimal("3"), "%")
 
 
 @pytest.mark.xfail(

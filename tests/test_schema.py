@@ -92,6 +92,19 @@ def test_quantity_from_structured_forms() -> None:
     assert (fused.value, fused.unit) == (Decimal("2"), "l/ha")
 
 
+def test_a_unit_written_twice_is_one_unit() -> None:
+    """For "sieben Prozent" the model writes {"value": "7%", "unit": "%"}."""
+    twice = Quantity.model_validate({"value": "7%", "unit": "%"})
+    assert (twice.value, twice.unit) == (Decimal("7"), "%")
+    cased = Quantity.model_validate({"value": "2 L/ha", "unit": "l/ha"})
+    assert (cased.value, cased.unit) == (Decimal("2"), "l/ha")
+
+
+def test_two_different_units_for_one_number_are_refused() -> None:
+    with pytest.raises(ValidationError, match="two units"):
+        Quantity.model_validate({"value": "7%", "unit": "L/ha"})
+
+
 # --- domain declarations -------------------------------------------------
 
 
@@ -448,3 +461,36 @@ def test_only_if_said_is_for_enums_and_booleans() -> None:
     FieldDecl(
         name="x", label="X", type="boolean", only_if_said=True, vocab_hints=["ja"]
     )
+
+
+@pytest.mark.parametrize(
+    ("field", "problem"),
+    [
+        ({"type": "string", "plausible": {"%": [0, 1]}}, "plausible is for"),
+        (
+            {"type": "quantity", "units": ["%", "l/ha"], "plausible": {"kg": [0, 1]}},
+            "not one of its units",
+        ),
+        ({"type": "decimal", "plausible": {"%": [10, 1]}}, "runs from"),
+    ],
+)
+def test_a_plausible_range_must_fit_its_field(
+    field: dict[str, object], problem: str
+) -> None:
+    with pytest.raises(ValidationError, match=problem):
+        FieldDecl.model_validate({"name": "menge", "label": "Menge", **field})
+
+
+def test_a_plausible_range_is_matched_by_unit_and_size() -> None:
+    decl = FieldDecl.model_validate(
+        {
+            "name": "stufe",
+            "label": "Stufe",
+            "type": "integer",
+            "plausible": {"%": [5, 100]},
+        }
+    )
+    assert decl.takes(Decimal(70), "%")
+    assert not decl.takes(Decimal(4), "%")
+    assert not decl.takes(Decimal("7.5"), "%")  # an integer field takes whole numbers
+    assert not decl.takes(Decimal(70), "kg")

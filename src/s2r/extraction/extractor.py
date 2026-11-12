@@ -25,10 +25,12 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import re
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from pydantic_ai import Agent
 
 from s2r.config import Settings
@@ -37,16 +39,33 @@ from s2r.prompts import Prompts
 from s2r.schema import (
     UNCLEAR_FIELD,
     FieldDecl,
+    Quantity,
     RecordTypeDecl,
     extraction_model,
     is_blank,
     lacks_unit,
+    parse_decimal,
     resolve_dates,
     unmet_one_of,
     unresolved,
 )
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Ambiguity:
+    """A value whose size fits more than one field, with nothing said to tell
+    which one it belongs to. It is kept in no field; the speaker is asked."""
+
+    field_name: str
+    """The field the model put it in."""
+
+    said: str
+    """The value with its unit, e.g. ``7 %``."""
+
+    labels: tuple[str, ...]
+    """Every field it could be, the model's choice first."""
 
 
 @dataclass(frozen=True)
@@ -61,6 +80,9 @@ class ExtractionResult:
     unclear: tuple[str, ...] = ()
     """Shared fields mentioned without a value the words settle. Their values
     are empty, and they are asked about even where a default exists."""
+
+    ambiguous: tuple[Ambiguity, ...] = ()
+    """Values taken out because they could belong to more than one field."""
 
     def missing_required(self) -> list[str]:
         """Fields the record cannot be written without, in declaration order.
@@ -182,6 +204,10 @@ class Extractor:
         dropped = drop_unsaid(record_type, extraction, utterance)
         if dropped:
             log.info("Dropped %s: no words stating them were said", dropped)
+        changes, ambiguous = place_by_range(record_type, extraction, utterance)
+        if changes:
+            log.info("Placed by declared range: %s", changes)
+        extraction = replace(extraction, ambiguous=tuple(ambiguous))
         log.info(
             "Extracted %s: %d shared values, %d items, unclear %s",
             record_type.id,
@@ -216,6 +242,121 @@ def drop_unsaid(
                     holder[decl.name] = None
                     dropped.append(decl.name)
     return dropped
+
+
+def place_by_range(
+    record_type: RecordTypeDecl, extraction: ExtractionResult, utterance: str
+) -> tuple[list[str], list[Ambiguity]]:
+    """Check every quantity against the ranges its unit has in this record type.
+
+    Where two fields take the same unit, a model puts a value in whichever is
+    more usual, not where it was said. The size settles most cases:
+
+    * it fits its own field only: kept;
+    * it fits one other field only: moved there if that field is empty, else
+      emptied, and the field it was in is asked about;
+    * it fits its own and another empty field: kept if the utterance names its
+      own field and not the other; otherwise emptied and reported as ambiguous;
+    * it fits no field: emptied.
+
+    Returns what changed, for the log, and the ambiguous values. Changes
+    `extraction` in place, like `drop_unsaid`.
+    """
+    changes: list[str] = []
+    ambiguous: list[Ambiguity] = []
+    groups: list[tuple[list[FieldDecl], list[dict[str, Any]]]] = [
+        (record_type.fields, [extraction.values])
+    ]
+    if record_type.repeat is not None:
+        groups.append((record_type.repeat.fields, extraction.items))
+    for decls, holders in groups:
+        for decl in decls:
+            if decl.type != "quantity" or not decl.plausible:
+                continue
+            for holder in holders:
+                change = _place(record_type, extraction.values, decl, holder, utterance)
+                if isinstance(change, Ambiguity):
+                    ambiguous.append(change)
+                    change = f"{decl.name}: {change.said} could be {change.labels}"
+                if change:
+                    changes.append(change)
+    return changes, ambiguous
+
+
+def _place(
+    record_type: RecordTypeDecl,
+    shared: dict[str, Any],
+    decl: FieldDecl,
+    holder: dict[str, Any],
+    utterance: str,
+) -> str | Ambiguity | None:
+    """Settle one value of `decl` in `holder`; see `place_by_range`."""
+    quantity = _readable(holder.get(decl.name))
+    unit = decl.canonical_unit(quantity.unit) if quantity else None
+    if quantity is None or decl.plausible_range(unit) is None:
+        return None
+    said = f"{format(quantity.value.normalize(), 'f')} {unit}"
+    others = [
+        other
+        for other in record_type.all_fields
+        if other is not decl and other.takes(quantity.value, unit)
+    ]
+    # A shared field that already holds another value is taken.
+    free = [o for o in others if not _holds_other(shared, o, quantity.value)]
+    if decl.takes(quantity.value, unit):
+        if not free or (
+            _names(decl, utterance) and not any(_names(o, utterance) for o in free)
+        ):
+            return None
+        holder[decl.name] = None
+        return Ambiguity(decl.name, said, (decl.label, *(o.label for o in free)))
+    holder[decl.name] = None
+    target = free[0] if len(others) == 1 and free else None
+    if target is not None and any(target is f for f in record_type.fields):
+        shared[target.name] = _as_value(target, quantity, unit)
+        return f"{decl.name} -> {target.name}: {said}"
+    return f"{decl.name}: {said} fits no free field"
+
+
+def _readable(value: Any) -> Quantity | None:
+    """`value` as a quantity, or None if it is blank or not one."""
+    if is_blank(value):
+        return None
+    try:
+        return Quantity.model_validate(value)
+    except ValidationError:
+        return None
+
+
+def _holds_other(values: dict[str, Any], decl: FieldDecl, number: Decimal) -> bool:
+    """Whether shared field `decl` already holds a value other than `number`."""
+    current = values.get(decl.name)
+    if current is None or is_blank(current):
+        return False
+    if decl.type == "quantity":
+        quantity = _readable(current)
+        return quantity is None or quantity.value != number
+    if not isinstance(current, str | int | float | Decimal):
+        return True
+    try:
+        return parse_decimal(current) != number
+    except ValueError:
+        return True
+
+
+def _names(decl: FieldDecl, utterance: str) -> bool:
+    """Whether `utterance` says the field's label as a word of its own."""
+    pattern = rf"\b{re.escape(decl.label.casefold())}\b"
+    return re.search(pattern, utterance.casefold()) is not None
+
+
+def _as_value(decl: FieldDecl, quantity: Quantity, unit: str | None) -> Any:
+    """A moved value in the form `decl` holds: a quantity keeps its unit."""
+    if decl.type == "quantity":
+        return {"value": format(quantity.value.normalize(), "f"), "unit": unit}
+    if decl.type == "integer":
+        return int(quantity.value)
+    return quantity.value
 
 
 def split_payload(

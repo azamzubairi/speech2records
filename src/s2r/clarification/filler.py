@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from s2r.config import Settings
@@ -42,20 +42,25 @@ class Clarifier:
         awaiting_unit: Sequence[str] = (),
         *,
         today: dt.date | None = None,
+        notes: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         """Return only the fields actually answered. Never returns nulls.
 
         A field in `awaiting_unit` already has its number. The model is asked
         for its unit and may answer with the unit alone. A date in the answer
-        is counted from `today`, the day it was spoken.
+        is counted from `today`, the day it was spoken. A field in `notes` was
+        asked about with its note, so the model sees the note as well.
         """
         if not utterance.strip() or not missing:
             return {}
 
+        notes = notes or {}
         questions = {
             name: record_type.field(name).unit_question
             if name in awaiting_unit
-            else record_type.field(name).question
+            else " ".join(
+                filter(None, [record_type.field(name).question, notes.get(name)])
+            )
             for name in missing
         }
         described = "\n".join(f"- {name}: {q}" for name, q in questions.items())

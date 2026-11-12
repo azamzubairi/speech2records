@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +79,7 @@ class StubClarifier:
         awaiting_unit: Sequence[str] = (),
         *,
         today: dt.date | None = None,
+        notes: Mapping[str, str] | None = None,
     ) -> dict[str, Any]:
         return {k: v for k, v in self.answers.items() if k in missing}
 
