@@ -300,7 +300,8 @@ second domain has **not** been evaluated.
 
 The evaluated build is the commit titled *Schema 3.2.3: plausible ranges for doses in
 ml/L, L/ha and kg/ha*. It was frozen before the test runs of 23 November 2026. Later
-commits change only comments, documentation, the license and project metadata.
+commits change only comments, documentation, the license, project metadata and two
+default audio paths in the evaluation tools.
 
 **160 unseen test phrases, plus scripted answers to the questions.** 64 phrases leave
 nothing to ask about, and 96 leave exactly one required value missing, vague or

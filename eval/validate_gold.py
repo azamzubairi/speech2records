@@ -33,7 +33,7 @@ SCRIPTS = {
     "dev": ROOT / "data" / "gold" / "recording-script-train.md",
     "test": ROOT / "data" / "gold" / "recording-script-test.md",
 }
-MANIFESTS = [Path("/home/azam/create_audio/audio/clean/manifest.csv")]
+MANIFESTS = [Path.home() / "create_audio/audio/clean/manifest.csv"]
 
 TABLES: dict[str, str | None] = {
     "ps": "pflanzenschutz",

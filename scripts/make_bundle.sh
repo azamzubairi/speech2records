@@ -18,7 +18,7 @@
 set -euo pipefail
 
 OUT=${1:?usage: make_bundle.sh OUTPUT_DIR [AUDIO_DIR]}
-AUDIO=${2:-/home/azam/create_audio/audio/clean}
+AUDIO=${2:-$HOME/create_audio/audio/clean}
 
 LLM_NAME=qwen3.5
 LLM_TAG=9b

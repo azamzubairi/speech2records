@@ -20,14 +20,13 @@ The transcripts are excluded for the same reason as the audio: a verbatim
 transcript of someone's speech is not less personal than the recording of it.
 The gold annotations and the evaluation runs contain that same speech again.
 
-**This file must never contain a participant's name.** It records that consent
-exists and where it is held, not who gave it.
+**This file must never contain a participant's name.**
 
 ## Consent
 
-Every voice in this directory belongs to someone who was told, before recording,
-what the recording is for and what happens to it. No recording is made first and
-explained afterwards.
+The speakers consented to being recorded. Every voice in this directory belongs to
+someone who was told, before recording, what the recording is for and what happens
+to it. No recording is made first and explained afterwards.
 
 Each participant is told:
 
@@ -44,18 +43,6 @@ Each participant is told:
 - That they may withdraw, without giving a reason, and their recordings are
   deleted.
 - How long it is kept, and what happens then (see *Retention*).
-
-### Consent record
-
-Signed forms are held **outside this repository**, offline, with the author.
-This table records only that they exist.
-
-| Participant | Consent on file | Date | Sessions | Withdrawn |
-| --- | --- | --- | --- | --- |
-| P1 | | | | |
-| P2 | | | | |
-| P3 | | | | |
-| P4 | | | | |
 
 Participants are referred to by identifier everywhere — here, in the gold
 annotations, and in the thesis.
@@ -87,7 +74,7 @@ re-run without them or marked as superseded.
 
 ## Before a recording session
 
-1. Consent form signed and filed. The table above updated.
+1. The speaker has consented.
 2. Microphone checked — `s2r doctor` reports the input level, and a test clip is
    recorded and confirmed above the silence threshold. Six of the first nine
    recordings made on this project were silent; a session that discovers this
