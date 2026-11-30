@@ -298,9 +298,9 @@ second domain has **not** been evaluated.
 
 ## Evaluation
 
-The evaluated build is tag [`eval-frozen`](../../tree/eval-frozen), commit `77ecb0c`.
-It was frozen before the test runs of 23 November 2026, and later commits leave the
-system unchanged.
+The evaluated build is the commit titled *Schema 3.2.3: plausible ranges for doses in
+ml/L, L/ha and kg/ha*. It was frozen before the test runs of 23 November 2026. Later
+commits change only comments, documentation, the license and project metadata.
 
 **160 unseen test phrases, plus scripted answers to the questions.** 64 phrases leave
 nothing to ask about, and 96 leave exactly one required value missing, vague or
@@ -440,6 +440,4 @@ ADAPTING.md        guide to other domains and languages
 
 ## License and author
 
-MIT, as declared in [`pyproject.toml`](pyproject.toml).
-
-azamzubairi, Hochschule Rhein-Waal.
+[MIT](LICENSE). Copyright (c) 2026 [azamzubairi](https://github.com/azamzubairi).
