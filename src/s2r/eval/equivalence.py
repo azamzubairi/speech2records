@@ -1,8 +1,7 @@
 """Is this value the same as that one?
 
-The question extraction scoring turns on, and the one the evaluation plan poses
-directly: *is "2 l/ha" equal to "2 Liter pro Hektar"?* Here it is a function
-with tests rather than a discussion.
+The question extraction scoring turns on: *is "2 l/ha" equal to "2 Liter pro
+Hektar"?* Here it is a function with tests rather than a discussion.
 
 Two decisions shape the whole module.
 
@@ -11,7 +10,7 @@ as a quantity whatever it is called and whatever domain it belongs to. Every
 German word involved comes from the rules file. The scorer therefore has no
 opinion about horticulture, which is what lets the same harness score a second
 domain — and a scorer that quietly knew the first domain would exempt itself
-from the portability claim while the thesis asserted it.
+from the portability claim.
 
 **Reuse the pipeline's own parsing.** `parse_decimal` and `Quantity` are
 imported, not reimplemented. If the scorer had its own idea of what "0,1" means,

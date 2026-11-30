@@ -1,10 +1,9 @@
 """One gold label per phrase of the synthetic corpus, and the checks it must pass.
 
-A label holds the record a phrase should produce, written the way
-`docs/annotation_rules.md` says. Every record is checked against the record
-model the pipeline writes rows with, built from `config/schema.yaml`, so a label
-the database would refuse is caught here instead of being scored as a system
-error.
+A label holds the record a phrase should produce. Every record is checked
+against the record model the pipeline writes rows with, built from
+`config/schema.yaml`, so a label the database would refuse is caught here
+instead of being scored as a system error.
 
 Only what a label says about itself is checked here. Whether the corpus is
 labelled completely, and whether answers agree with their parents, is checked by

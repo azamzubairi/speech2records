@@ -1,4 +1,4 @@
-"""Give every audio session that did not end correctly one cause (protocol step 4).
+"""Give every audio session that did not end correctly one cause.
 
 The question asked of each failed session is: would it have ended correctly if
 the system had heard everything perfectly? The gold-text run of the same phrase

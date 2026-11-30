@@ -7,7 +7,7 @@
   is not a record counts as the category "none".
 * **Field-level F1** over the values the two files give, per field and over
   all fields. A value is a (field, value) pair, compared after the same
-  normalisation as the annotation rules: case folded, whitespace collapsed,
+  normalisation as the labels: case folded, whitespace collapsed,
   numbers and quantities by value. Defaulted values are left out, because no
   annotator decides them. F1 is symmetric, so neither file is the reference.
 * **F1 on `missing_fields`**, the same way, over (field, reason) pairs.

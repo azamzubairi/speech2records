@@ -24,8 +24,8 @@ data/captures.jsonl
 !data/samples/**
 
 # Gold annotations carry the same speech, verbatim, plus `durchgefuehrt_von`,
-# which names a real person. Excluded until the GDPR question in the annotation
-# guide (§7) is answered; tracking them is a decision, not a default.
+# which names a real person. Excluded until the GDPR question is answered;
+# tracking them is a decision, not a default.
 data/gold/
 
 # Evaluation runs hold raw per-utterance model output, i.e. the transcripts again.
@@ -47,7 +47,7 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Private — thesis material and working notes, NOT published.
+# Private working notes, NOT published.
 # The code, config/, prompts/, ADAPTING.md and README.md are the public surface.
 docs/
 thesis/

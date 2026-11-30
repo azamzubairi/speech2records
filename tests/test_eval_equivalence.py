@@ -1,7 +1,7 @@
 """What counts as a correct answer, as executable cases.
 
-The evaluation plan asks directly: *is "2 l/ha" equal to "2 Liter pro Hektar"?*
-Every rule the annotation guide states is answered here by a test rather than by
+The question to answer: *is "2 l/ha" equal to "2 Liter pro Hektar"?*
+Every rule of the labelling is answered here by a test rather than by
 a paragraph, so a change to the rules file that alters what counts as correct
 cannot pass unnoticed.
 """
@@ -73,7 +73,7 @@ def _compare(
 def test_the_same_dose_said_differently_is_the_same_dose(
     domain: Domain, rules: Rules, pred: object
 ) -> None:
-    """The evaluation plan's own question, answered."""
+    """The question above, answered."""
     result = _compare(domain, rules, "pflanzenschutz.aufwandmenge", "2 l/ha", pred)
     assert result.correct, f"{pred!r} should equal 2 l/ha"
 
@@ -223,7 +223,7 @@ def test_correctly_saying_nothing_is_not_a_mismatch(
 
 
 def test_exact_and_equivalent_are_reported_apart(domain: Domain, rules: Rules) -> None:
-    """So the thesis can say how much of the score normalisation is doing.
+    """Shows how much of the score normalisation is doing.
 
     It is the first question anyone asks about a normalised metric, and
     answering it should not need a second run.

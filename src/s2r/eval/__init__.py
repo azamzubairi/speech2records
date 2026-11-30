@@ -9,9 +9,9 @@ declared in `config/eval.yaml`, exactly as domain knowledge is declared in
 
 That is not tidiness. The portability claim is that a second domain needs no
 code change, and a scorer that hard-codes the first domain's vocabulary would
-quietly exempt itself from that claim while the thesis asserted it.
+quietly exempt itself from that claim.
 
-The rules file is also a thesis artefact. What counts as a correct answer has to
+The rules file is also documentation. What counts as a correct answer has to
 be stated before results exist and printed in full alongside them, and a
 machine-readable file that the scorer actually reads is a better statement of
 that than a paragraph describing what it was supposed to do.

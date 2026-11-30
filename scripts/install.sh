@@ -2,7 +2,7 @@
 # Install everything the evaluation runs on, at the exact versions it was
 # developed with, on Ubuntu 22.04 or 24.04 (native or WSL2) with an NVIDIA GPU.
 #
-#     tar -xzf BUNDLE/project.tar.gz -C ~ && cd ~/masterthesis
+#     tar -xzf BUNDLE/project.tar.gz -C ~ && cd ~/PROJECT
 #     bash scripts/install.sh BUNDLE          # BUNDLE made by scripts/make_bundle.sh
 #
 # Without a bundle the models are downloaded instead and their versions checked;

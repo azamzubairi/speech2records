@@ -1,9 +1,7 @@
 # s2r evaluation rules — what counts as a correct answer.
 #
-# This file is the machine-readable half of `docs/annotation-guide.md` §2 and
-# §3. The same rules are applied to the gold value and to the system's output,
-# so nothing here can favour one side. `s2r rules` prints it as a table; that
-# printout is the thesis's normalisation appendix.
+# The same rules are applied to the gold value and to the system's output, so
+# nothing here can favour one side.
 #
 # Two things follow from the project's one-way dependency and are not optional:
 #

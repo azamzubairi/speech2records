@@ -43,7 +43,7 @@ HARD = {
     "ps-t20": "an amount without 'pro'",
     "ps-t21": "an amount without 'pro'",
 }
-"""Phrases the annotation rules list as ambiguous, beyond what `difficulty`
+"""Phrases known to be ambiguous, beyond what `difficulty`
 finds on its own."""
 
 REVIEW_COLUMNS = ("ok?", "correction")

@@ -68,7 +68,7 @@ select = [
     "I",    # isort
     "B",    # bugbear
     "UP",   # pyupgrade
-    "ANN",  # flake8-annotations — type hints everywhere (CLAUDE.md)
+    "ANN",  # flake8-annotations — type hints everywhere
     "RUF",
 ]
 ignore = [
@@ -114,7 +114,7 @@ addopts = [
     "--strict-markers",
     "--strict-config",
     # Tests needing a live model are opt-in: the suite must pass with Ollama
-    # down (CLAUDE.md). Run them with `pytest -m llm --override-ini addopts=`.
+    # down. Run them with `pytest -m llm --override-ini addopts=`.
     "-m", "not llm and not asr",
 ]
 markers = [
