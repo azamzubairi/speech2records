@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this code in your work, please cite it as below."
+type: software
+title: "speech2records: From Speech to Structured Records"
+abstract: >-
+  A multi-agent LLM pipeline that turns a spoken report of completed work into a
+  checked database record. It transcribes the speech with faster-whisper, assigns
+  a record type, extracts the field values, asks back for anything missing or
+  invalid, and stores the record once the speaker confirms it. Everything runs
+  locally, with Qwen 3.5 served by Ollama. The domain is declared in one schema
+  file; the shipped schema documents greenhouse work in German.
+authors:
+  - alias: azamzubairi
+repository-code: "https://github.com/azamzubairi/speech2records"
+url: "https://github.com/azamzubairi/speech2records"
+license: MIT
+keywords:
+  - speech recognition
+  - large language models
+  - multi-agent systems
+  - information extraction
+  - spoken documentation
+  - horticulture

@@ -1,3 +1,26 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
+    <img src="assets/banner-light.svg" alt="speech2records" width="640">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="assets/badge-license.svg" alt="License: MIT"></a>
+  <img src="assets/badge-python.svg" alt="Python 3.12">
+  <img src="assets/badge-local.svg" alt="Runs fully local">
+  <img src="assets/badge-language.svg" alt="Speech: German">
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#results">Results</a> ·
+  <a href="#usage">Usage</a> ·
+  <a href="#adapting-it-to-another-domain-or-language">Adapting it</a> ·
+  <a href="#citation">Citation</a>
+</p>
+
 # From Speech to Structured Records
 
 Say what you did; get a checked database row. A worker describes a finished job
@@ -16,20 +39,9 @@ The shipped configuration documents greenhouse work in **German**. The framework
 itself knows nothing about horticulture or German: both come from one file,
 [`config/schema.yaml`](config/schema.yaml).
 
-**Contents:**
-[Example](#example) ·
-[How it works](#how-it-works) ·
-[Requirements](#requirements) ·
-[Setup](#setup) ·
-[Usage](#usage) ·
-[Configuration](#configuration) ·
-[Adapting it](#adapting-it-to-another-domain-or-language) ·
-[Evaluation](#evaluation) ·
-[Limitations](#limitations) ·
-[Privacy](#privacy) ·
-[Development](#development) ·
-[Repository map](#repository-map) ·
-[Troubleshooting](#troubleshooting)
+**Results at a glance**, two human speakers reading 160 unseen test phrases (320
+sessions): right record type 0.9750, field F1 0.9322, whole session correct 0.7438.
+Intervals and the full picture are under [Results](#results).
 
 ## Example
 
@@ -57,15 +69,19 @@ speaker confirms.
 
 ## How it works
 
-```text
-audio ─▶ capture store ─▶ ASR ─▶ Context Agent ─▶ Action Agent ─▶ session ─▶ SQLite
-        (disk first)    Whisper   which kind       which          ask for     tables
-                                  of record?       values?        what is     derived
-                                                                  missing     from the
-                                                                  ▲     │     schema
-                                                                  │     ▼
-                                                              clarification
-                                                                  agent
+```mermaid
+flowchart TB
+    subgraph understand [Understand]
+        direction LR
+        rec([Spoken report]) --> cap[Capture<br>to disk first] --> asr[Transcription<br>Whisper] --> route[Context Agent<br>which record type?] --> ext[Action Agent<br>which values?]
+    end
+    subgraph complete [Complete and store]
+        direction LR
+        chk[Checks in code<br>dates, units, ranges, names] --> gap{Missing or<br>invalid?}
+        gap -- yes --> ask[Ask for all of it<br>in one turn] --> ans([Spoken answer]) --> fill[Clarification agent<br>reads the answer] --> chk
+        gap -- no --> conf[Speaker confirms<br>or corrects] --> db[(SQLite)]
+    end
+    understand --> complete
 ```
 
 1. **Capture.** The recording is saved to disk before any model runs, so a later
@@ -98,7 +114,62 @@ The shipped schema (`horticulture` 3.2.3) declares six record types:
 It also declares six hand-maintained lists (master data), such as fields, watering
 carts, plant protection products and fertilisers.
 
-## Requirements
+### Data model
+
+The database tables are derived from the schema; none is written by hand. Each record
+type becomes a table, and each list becomes a table that the records refer to.
+
+<p align="center">
+  <img src="assets/database-erd.svg" alt="Entity-relationship diagram: six record tables and six list tables" width="820">
+</p>
+
+Dark headers are record tables, light headers the lists. An asterisk marks a value the
+application requires before writing, and a dagger a pair of which it requires at least
+one. These requirements are enforced by the application, not by SQLite. A plant
+protection record with several products is stored as one row per product.
+
+## Results
+
+The evaluated build is the commit titled *Schema 3.2.3: plausible ranges for doses in
+ml/L, L/ha and kg/ha*. It was frozen before the test runs of 23 November 2026. Later
+commits change only comments, documentation, the license, project metadata and two
+default audio paths in the evaluation tools.
+
+**160 unseen test phrases, plus scripted answers to the questions.** 64 phrases leave
+nothing to ask about, and 96 leave exactly one required value missing, vague or
+invalid.
+
+| | **2 human speakers** | 2 synthetic voices | Correct text instead of audio |
+| --- | --- | --- | --- |
+| Sessions | 320 | 320 | 480 (160 × 3) |
+| Word error rate | **0.0413** [0.0293, 0.0556] | 0.0282 [0.0194, 0.0383] | – |
+| Right record type | **0.9750** [0.9500, 0.9938] | 0.9750 [0.9500, 0.9938] | 0.9938 [0.9750, 1.0000] |
+| Field F1, final record | **0.9322** [0.9114, 0.9510] | 0.9345 [0.9105, 0.9551] | 0.9804 [0.9670, 0.9908] |
+| Whole session correct | **0.7438** [0.6874, 0.7969] | 0.7531 [0.6937, 0.8094] | 0.9062 [0.8562, 0.9500] |
+| Asked when something was missing | **0.9792** [0.9489, 1.0000] | 0.9792 [0.9451, 1.0000] | 0.9896 [0.9643, 1.0000] |
+| Asked although nothing was missing | **0.1771** [0.0930, 0.2738] | 0.1979 [0.1064, 0.3056] | 0.0625 [0.0000, 0.1395] |
+| Wrong record stored without asking | **0.0375** [0.0156, 0.0625] | 0.0187 [0.0031, 0.0406] | 0.0187 [0.0000, 0.0437] |
+| Time per session, median / p95 | **5.26 / 6.88 s** | 5.81 / 7.43 s | 5.26 / 6.78 s |
+
+Brackets are 95 % bootstrap intervals, resampled by phrase. Sessions that crashed
+count as failures. "Whole session correct" means that the stored record matches in
+every field, or, for speech that is not a record, that nothing was stored. The
+synthetic voices are ElevenLabs `eleven_multilingual_v2`, used only to produce test
+audio; they are reported apart and never averaged with the human speakers.
+
+**What asking back adds:** on the human audio, 30.6 % of sessions were correct
+without the question step and 74.4 % with it, a gain of 43.75 points [36.56, 50.95].
+Most test phrases were written to need a question, so the size of the gain partly
+reflects that design.
+
+**How far this reaches:** two speakers, native German, reading a script in quiet
+conditions, on one laptop. The phrases and first label drafts were written by a
+language model and reviewed by one person. It is not evidence for growers speaking
+freely in a greenhouse.
+
+## Quick start
+
+### Requirements
 
 | | Needed | Notes |
 | --- | --- | --- |
@@ -114,8 +185,6 @@ carts, plant protection products and fertilisers.
 (see [step 5](#5-check-the-installation)). A 3.8 s clip took 5.8 s to transcribe on a
 32-thread laptop CPU. Running the language model on a CPU was not tested; expect it
 to be slow.
-
-## Setup
 
 ### 1. Get the code
 
@@ -213,14 +282,6 @@ uv run s2r try "Heute Schiff neun mit Cuprozin null Komma drei Prozent gegen Meh
 It should end with `READY TO WRITE (awaiting confirmation)`. The first request loads
 the model and takes about half a minute; later ones take seconds.
 
-### Exact versions, for reproducing the evaluation
-
-`scripts/install.sh` installs the versions the evaluation used (cuBLAS 12.6.4.1,
-uv 0.9.26, Python 3.12.12, Ollama 0.30.9) and stops if the model's digest differs. It
-needs Ubuntu 22.04 or 24.04, an NVIDIA GPU with about 12 GB, and `sudo`. **It has not
-been run on a second machine**, so treat it as a record of the versions first and an
-installer second.
-
 ## Usage
 
 ### Web interface
@@ -296,44 +357,15 @@ uv run s2r try "an utterance"       # what would it extract and ask?
 domain vocabulary and no user-facing text. How well the framework performs in a
 second domain has **not** been evaluated.
 
-## Evaluation
+## Reproducing the evaluation
 
-The evaluated build is the commit titled *Schema 3.2.3: plausible ranges for doses in
-ml/L, L/ha and kg/ha*. It was frozen before the test runs of 23 November 2026. Later
-commits change only comments, documentation, the license, project metadata and two
-default audio paths in the evaluation tools.
+### Exact versions
 
-**160 unseen test phrases, plus scripted answers to the questions.** 64 phrases leave
-nothing to ask about, and 96 leave exactly one required value missing, vague or
-invalid.
-
-| | **2 human speakers** | 2 synthetic voices | Correct text instead of audio |
-| --- | --- | --- | --- |
-| Sessions | 320 | 320 | 480 (160 × 3) |
-| Word error rate | **0.0413** [0.0293, 0.0556] | 0.0282 [0.0194, 0.0383] | – |
-| Right record type | **0.9750** [0.9500, 0.9938] | 0.9750 [0.9500, 0.9938] | 0.9938 [0.9750, 1.0000] |
-| Field F1, final record | **0.9322** [0.9114, 0.9510] | 0.9345 [0.9105, 0.9551] | 0.9804 [0.9670, 0.9908] |
-| Whole session correct | **0.7438** [0.6874, 0.7969] | 0.7531 [0.6937, 0.8094] | 0.9062 [0.8562, 0.9500] |
-| Asked when something was missing | **0.9792** [0.9489, 1.0000] | 0.9792 [0.9451, 1.0000] | 0.9896 [0.9643, 1.0000] |
-| Asked although nothing was missing | **0.1771** [0.0930, 0.2738] | 0.1979 [0.1064, 0.3056] | 0.0625 [0.0000, 0.1395] |
-| Wrong record stored without asking | **0.0375** [0.0156, 0.0625] | 0.0187 [0.0031, 0.0406] | 0.0187 [0.0000, 0.0437] |
-| Time per session, median / p95 | **5.26 / 6.88 s** | 5.81 / 7.43 s | 5.26 / 6.78 s |
-
-Brackets are 95 % bootstrap intervals, resampled by phrase. Sessions that crashed
-count as failures. "Whole session correct" means that the stored record matches in
-every field, or, for speech that is not a record, that nothing was stored. The
-synthetic voices are ElevenLabs `eleven_multilingual_v2`, used only to produce test
-audio; they are reported apart and never averaged with the human speakers.
-
-**What asking back adds:** on the human audio, 30.6 % of sessions were correct
-without the question step and 74.4 % with it, a gain of 43.75 points [36.56, 50.95].
-Most test phrases were written to need a question, so the size of the gain partly
-reflects that design.
-
-**How far this reaches:** two speakers, native German, reading a script in quiet
-conditions, on one laptop. The phrases and first label drafts were written by a
-language model and reviewed by one person. It is not evidence for growers speaking
-freely in a greenhouse.
+`scripts/install.sh` installs the versions the evaluation used (cuBLAS 12.6.4.1,
+uv 0.9.26, Python 3.12.12, Ollama 0.30.9) and stops if the model's digest differs. It
+needs Ubuntu 22.04 or 24.04, an NVIDIA GPU with about 12 GB, and `sudo`. **It has not
+been run on a second machine**, so treat it as a record of the versions first and an
+installer second.
 
 ### Running the evaluation tools
 
@@ -399,7 +431,7 @@ Conventions: type hints everywhere; no domain vocabulary or user-facing text in
 `src/s2r/`; no prompt text, model name, path or threshold in code. Those belong in
 `config/` and `prompts/`.
 
-## Repository map
+### Repository map
 
 ```text
 config/            settings, the schema (the whole domain), the scoring rules
@@ -422,7 +454,9 @@ eval/              evaluation tools: run, score, compare, agreement, error cause
 tests/             offline and live-model tests
 scripts/           pinned installation and reproduction bundle
 data/seed/         sample lists
+assets/            logo, badges and the data model diagram used in this README
 ADAPTING.md        guide to other domains and languages
+CITATION.cff       how to cite this repository
 ```
 
 ## Troubleshooting
@@ -439,6 +473,28 @@ ADAPTING.md        guide to other domains and languages
 | `FileNotFoundError: eval/gold_dev.jsonl` | The labels are not included. Pass your own with `--gold` |
 | Unexpected import errors | Another shell environment may be on `PYTHONPATH`; run `unset PYTHONPATH` |
 
-## License and author
+## Citation
+
+If you use this code in your work, please cite it:
+
+```bibtex
+@software{azamzubairi_speech2records_2026,
+  author  = {azamzubairi},
+  title   = {speech2records: From Speech to Structured Records},
+  year    = {2026},
+  url     = {https://github.com/azamzubairi/speech2records},
+  license = {MIT}
+}
+```
+
+GitHub's *Cite this repository* button, in the sidebar, offers APA and BibTeX
+formats generated from [`CITATION.cff`](CITATION.cff). The code was
+written for the Master's thesis *From Speech to Structured Records: A Multi-Agent LLM
+Architecture for Horticultural Documentation*.
+
+## License
 
 [MIT](LICENSE). Copyright (c) 2026 [azamzubairi](https://github.com/azamzubairi).
+
+The lettering in the logo is drawn from [Figtree](https://github.com/erikdkennedy/figtree),
+licensed under the SIL Open Font License 1.1 ([text](assets/FIGTREE-OFL.txt)).
