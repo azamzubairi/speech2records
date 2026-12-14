@@ -137,14 +137,16 @@ def cmd_doctor(settings: Settings, _args: argparse.Namespace) -> int:
 
     cache = Path.home() / ".cache" / "huggingface" / "hub"
     cached = list(cache.glob(f"*{settings.whisper.model}*")) if cache.is_dir() else []
+    # Passing either way, like "model resident": on a fresh install the model is
+    # downloaded by the first transcription, which is expected, not a fault.
     checks.append(
         (
             "whisper model",
-            bool(cached),
+            True,
             f"{settings.whisper.model} cached"
             if cached
-            else f"{settings.whisper.model} not cached; "
-            "it downloads on first transcription (~1.5 GB)",
+            else f"{settings.whisper.model} not downloaded yet; "
+            "the first transcription fetches it (~1.5 GB)",
         )
     )
 
@@ -164,7 +166,7 @@ def cmd_doctor(settings: Settings, _args: argparse.Namespace) -> int:
             (
                 "gradio",
                 False,
-                'not installed; UI unavailable. Run: uv pip install -e ".[ui]"',
+                "not installed; UI unavailable. Run: uv sync --extra ui",
             )
         )
 
