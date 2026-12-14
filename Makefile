@@ -1,10 +1,9 @@
 # Project entry points.
 #
-# Every target scrubs PYTHONPATH. The dev machine sources ROS 2 Humble from the
-# shell profile, which prepends /opt/ros/humble/lib/python3.10/site-packages to
-# sys.path *ahead of* this project's 3.12 virtualenv. That shadows pinned
-# dependencies with ROS-shipped ones and breaks pytest plugin autoloading.
-# Reproducible runs must not depend on which shell started them.
+# Every target clears PYTHONPATH. A shell profile that sources another Python
+# environment (ROS, for example) can put its site-packages on sys.path ahead of
+# this project's virtualenv, shadowing the pinned dependencies and breaking
+# pytest plugin loading. Runs must not depend on which shell started them.
 export PYTHONPATH :=
 
 VENV := .venv

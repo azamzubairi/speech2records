@@ -2,7 +2,7 @@
 # Pack everything a second machine needs to reproduce the evaluation exactly.
 #
 # Run on the machine the evaluation was developed on:
-#     bash scripts/make_bundle.sh /media/usb/s2r-bundle
+#     bash scripts/make_bundle.sh /media/usb/s2r-bundle path/to/audio
 #
 # The bundle holds what a fresh install cannot fetch at a fixed version:
 #   project.tar.gz  this repository with its git history and the files git
@@ -17,8 +17,8 @@
 # at any time; copying them is the only way to be sure the weights are the same.
 set -euo pipefail
 
-OUT=${1:?usage: make_bundle.sh OUTPUT_DIR [AUDIO_DIR]}
-AUDIO=${2:-$HOME/create_audio/audio/clean}
+OUT=${1:?usage: make_bundle.sh OUTPUT_DIR AUDIO_DIR}
+AUDIO=${2:?usage: make_bundle.sh OUTPUT_DIR AUDIO_DIR (the folder holding manifest.csv)}
 
 LLM_NAME=qwen3.5
 LLM_TAG=9b

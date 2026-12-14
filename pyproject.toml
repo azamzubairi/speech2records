@@ -1,11 +1,11 @@
 [project]
 name = "s2r"
 version = "0.1.0"
-description = "From Speech to Structured Records — a domain-agnostic multi-agent LLM architecture for spoken documentation"
+description = "From Speech to Structured Records: turn spoken work reports into validated database records with a local multi-agent LLM pipeline"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = { text = "MIT" }
-authors = [{ name = "azamzubairi" }]
+authors = [{ name = "Azam Zubairi" }]
 
 dependencies = [
     # Validation + models generated at runtime from domain declarations.
