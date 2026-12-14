@@ -33,8 +33,6 @@ SCRIPTS = {
     "dev": ROOT / "data" / "gold" / "recording-script-train.md",
     "test": ROOT / "data" / "gold" / "recording-script-test.md",
 }
-MANIFESTS = [Path.home() / "create_audio/audio/clean/manifest.csv"]
-
 TABLES: dict[str, str | None] = {
     "ps": "pflanzenschutz",
     "dg": "duengung",
@@ -53,10 +51,12 @@ def main() -> int:
         "--manifest",
         type=Path,
         action="append",
-        help="audio manifest CSV; repeat for several (default: %(default)s)",
+        default=[],
+        help="audio manifest CSV to check against the labels; repeat for several. "
+        "Without one, only the labels and recording scripts are checked",
     )
     args = parser.parse_args()
-    manifests: list[Path] = args.manifest or MANIFESTS
+    manifests: list[Path] = args.manifest
 
     problems: list[str] = []
     labels: dict[str, list[GoldItem]] = {}

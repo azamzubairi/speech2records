@@ -20,7 +20,7 @@
 set -euo pipefail
 
 BUNDLE=${1:-}
-AUDIO_PARENT=${AUDIO_PARENT:-$HOME/create_audio/audio}
+AUDIO_PARENT=${AUDIO_PARENT:-$HOME/s2r-audio}   # where a bundle's recordings are unpacked
 
 UV_VERSION=0.9.26
 PYTHON_VERSION=3.12.12
