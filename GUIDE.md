@@ -21,7 +21,7 @@ to reproduce them, see [EVALUATION.md](EVALUATION.md).
 
 | | Needed | Notes |
 | --- | --- | --- |
-| OS | Linux or WSL2 | Developed on Ubuntu 22.04 under WSL2. macOS and native Windows are untested |
+| OS | Linux or WSL2 | Tested on Ubuntu 22.04 under WSL2. macOS and native Windows are untested |
 | Python | 3.12 | [`uv`](https://docs.astral.sh/uv/) installs it for you |
 | Ollama | yes | Evaluated with 0.30.9 |
 | Disk | about 8 GB for the models | `qwen3.5:9b` 6.6 GB, Whisper `large-v3-turbo` about 1.5 GB |
@@ -82,8 +82,8 @@ uv run s2r doctor
 ```
 
 Every line should start with `[OK  ]`. It is normal for `model resident` to say the
-model is not loaded yet. Whisper is downloaded the first time something is
-transcribed.
+model is not loaded yet, and for `whisper model` to say it is not downloaded yet:
+Whisper is fetched the first time something is transcribed.
 
 Without an NVIDIA GPU, set these two first (or change them in
 `config/settings.yaml`):
@@ -127,7 +127,7 @@ uv run s2r ui
 ```
 
 Open <http://localhost:7860>, record an utterance, answer the questions, correct
-anything by hand, and confirm. The server listens on `127.0.0.1` only.
+anything by hand, and confirm.
 
 ### Command line
 
@@ -228,7 +228,7 @@ protection record with several products is stored as one row per product.
 ## Privacy
 
 - Speech recognition and the language model both run locally. The web interface
-  listens on `127.0.0.1`, with no share link and with Gradio analytics off.
+  creates no public share link, and Gradio analytics are switched off.
 - The network is needed to install packages and download the models. After that,
   `export HF_HUB_OFFLINE=1` stops any lookup of a newer Whisper model.
 - Recordings, transcripts, labels, results and databases are excluded from git. See
@@ -244,8 +244,9 @@ make test-llm    # the live-model tests; needs Ollama and takes about 3 minutes
 make format      # apply ruff's fixes and formatting
 ```
 
-At the evaluated build, 346 offline tests pass. Of the 53 live-model tests, 51 pass
-and 2 are expected failures that document known model limits. `make` clears
+346 offline tests pass, and the same checks run on GitHub Actions for every push and
+pull request. Of the 53 live-model tests, 51 pass and 2 are expected failures that
+document known model limits. `make` clears
 `PYTHONPATH` first, so that a shell environment such as ROS cannot shadow the project's
 packages.
 
@@ -277,6 +278,7 @@ tests/             offline and live-model tests
 scripts/           sample-list loader, pinned installation, reproduction bundle
 data/seed/         sample lists
 assets/            logo, badges and the data model diagram
+.github/workflows/ continuous integration: lint, type check and offline tests
 ADAPTING.md        guide to other domains and languages
 EVALUATION.md      results and how to reproduce them
 CITATION.cff       how to cite this repository

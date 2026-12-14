@@ -5,11 +5,18 @@ Back to the [README](README.md).
 
 ## The evaluated build
 
-The evaluated build is the commit titled *Schema 3.2.3: plausible ranges for doses in
-ml/L, L/ha and kg/ha*. It was frozen before the test runs of 23 November 2026. Later
-commits change only comments, documentation, the license, project metadata, two
-default audio paths in the evaluation tools, and add a script that loads the sample
-lists.
+The results below were produced by the commit tagged
+[`v0.1.0-evaluated`](https://github.com/azamzubairi/speech2records/tree/v0.1.0-evaluated)
+(*Schema 3.2.3: plausible ranges for doses in ml/L, L/ha and kg/ha*), which was frozen
+before the test runs of 23 November 2026. Later commits change documentation, project
+metadata, the wording of `s2r doctor`, the defaults of the evaluation scripts and the
+continuous-integration setup, and add a script that loads the sample lists. None of
+them changes how the pipeline handles speech. To reproduce the results exactly, check
+out the tag:
+
+```bash
+git checkout v0.1.0-evaluated
+```
 
 ## Test set
 
@@ -42,7 +49,7 @@ without the question step and 74.4 % with it, a gain of 43.75 points [36.56, 50.
 Most test phrases were written to need a question, so the size of the gain partly
 reflects that design.
 
-**How far this reaches:** two speakers, native German, reading a script in quiet
+**How far this reaches:** two native German speakers, reading a script in quiet
 conditions, on one laptop. The phrases and first label drafts were written by a
 language model and reviewed by one person. It is not evidence for growers speaking
 freely in a greenhouse.

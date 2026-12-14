@@ -1,93 +1,75 @@
-# `data/` — recordings, consent and retention
+# `data/`: recordings, records and personal data
 
-This directory holds recorded human speech. Everything in it except this file and
-`seed/` is excluded from version control, and that exclusion is deliberate rather
-than incidental.
+This folder is where speech2records keeps what it records and stores. Apart from
+this file and `seed/`, everything in it is excluded from version control on
+purpose: it holds people's speech.
 
-## What is here
+## What is kept here
 
-| Path | Contents | Tracked |
+| Path | Contents | Tracked by git |
 | --- | --- | --- |
 | `audio/<date>/*.wav` | Recorded utterances, mono 16-bit PCM at the original sample rate | no |
 | `captures.jsonl` | Append-only index: one entry per recording, with its transcript | no |
-| `gold/` | Gold annotations — verbatim transcripts and field values; `phrases-{train,test}.md` and `recording-script-{train,test}.md` for the synthetic corpus | no |
-| `eval/` | Evaluation runs, including raw per-utterance model output | no |
-| `records.db` | Records written by the pipeline, and the master data | no |
-| `seed/` | The master data loaded into `records.db` (invented or public; no personal data) | **yes** |
+| `gold/` | Your own evaluation labels: verbatim transcripts and expected field values | no |
+| `eval/` | Evaluation runs, including the raw model output for every utterance | no |
+| `records.db` | Records written by the pipeline, and the master-data lists | no |
+| `seed/` | Sample master data for `records.db` (invented or public; no personal data) | **yes** |
 | `README.md` | This file | **yes** |
 
-The transcripts are excluded for the same reason as the audio: a verbatim
-transcript of someone's speech is not less personal than the recording of it.
-The gold annotations and the evaluation runs contain that same speech again.
+Transcripts are treated like the audio itself: a verbatim transcript of someone's
+speech is no less personal than the recording. Evaluation labels and evaluation runs
+contain that same speech again, so they are excluded too.
 
-**This file must never contain a participant's name.**
+**Never commit recordings, transcripts, labels, evaluation runs or databases, and
+never write a speaker's name into a tracked file.**
 
-## Consent
+## Recording other people
 
-The speakers consented to being recorded. Every voice in this directory belongs to
-someone who was told, before recording, what the recording is for and what happens
-to it. No recording is made first and explained afterwards.
+If anyone other than you speaks into the system, get their informed consent
+*before* recording, not afterwards. Tell them:
 
-Each participant is told:
+- what the recordings are for;
+- what is recorded: their spoken description of their work;
+- where it goes: speech2records processes everything on one machine and sends no
+  audio or transcript to any online service;
+- who will hear or read it;
+- what, if anything, will be published (for example aggregate numbers only, never
+  the audio);
+- that they can withdraw at any time, without giving a reason, and their recordings
+  will be deleted;
+- how long the recordings are kept, and what happens to them afterwards.
 
-- The recording is for a Master's thesis evaluating a speech documentation
-  system, supervised at Hochschule Rhein-Waal.
-- What is recorded: their spoken description of horticultural work, read or
-  paraphrased from prepared scenarios.
-- Where it goes: onto one machine, processed locally. **No audio and no
-  transcript is sent to any online service at any point** — that is a design
-  property of the system, not a promise about handling.
-- Who hears it: the author, and one second annotator for a sample of the corpus.
-- What is published: aggregate numbers and, at most, short quoted transcript
-  fragments with names removed. **The audio is not published.**
-- That they may withdraw, without giving a reason, and their recordings are
-  deleted.
-- How long it is kept, and what happens then (see *Retention*).
+Refer to speakers by an identifier (P1, P2, …) everywhere, and keep signed consent
+forms outside this repository.
 
-Participants are referred to by identifier everywhere — here, in the gold
-annotations, and in the thesis.
+## Personal data inside the records
 
-## Personal data in the records themselves
-
-The `durchgefuehrt_von` field names the person who carried out the work, which
-is personal data under GDPR regardless of whose voice says it.
-
-It is **pseudonymised at annotation time**: the gold value is a stable initial,
-never a full name, and the same mapping is used throughout (see
-`docs/annotation-guide.md` §7). The spoken name remains in the audio, which is
-one more reason the audio is not published.
+A record can name a person even when nobody's voice is in it. In the example schema,
+the `durchgefuehrt_von` field names the person who did the work, which is personal
+data under the GDPR. When you build evaluation labels, pseudonymise such values
+consistently (for example, the same initial for the same person every time). The
+spoken name remains in the audio, which is one more reason never to publish it.
 
 ## Retention
 
-Recordings, transcripts and gold annotations are kept until the thesis is
-examined, and are **deleted within three months of examination**.
-
-If a participant withdraws, their recordings and every annotation derived from
-them are deleted within seven days, and any evaluation run that included them is
-re-run without them or marked as superseded.
-
-| | Date |
-| --- | --- |
-| First recording session | |
-| Expected examination | |
-| Deletion due by | |
+Decide how long recordings, transcripts and labels are kept before you start, and
+write it down. A sensible default is to keep them only as long as the evaluation or
+project that needs them, and to delete a speaker's recordings, and everything
+derived from them, promptly if they withdraw. Any evaluation run that included
+withdrawn recordings should then be repeated without them or marked as superseded.
 
 ## Before a recording session
 
-1. The speaker has consented.
-2. Microphone checked — `s2r doctor` reports the input level, and a test clip is
-   recorded and confirmed above the silence threshold. Six of the first nine
-   recordings made on this project were silent; a session that discovers this
-   afterwards is a session wasted.
-3. The session date noted. Every relative date in the corpus
-   (*heute*, *gestern*) resolves against it, and it cannot be reconstructed
-   later.
+1. Every speaker has given consent.
+2. The microphone works: record a short test clip in `s2r ui` and make sure it is
+   not rejected as silent (the threshold is `whisper.silence_peak`). A silent
+   microphone discovered afterwards means a wasted session.
+3. The session date is written down. Relative dates in speech (*heute*, *gestern*)
+   are resolved against it, and it cannot be reconstructed later.
 
-## If you are reading this because you inherited the repository
+## If you cloned this repository
 
-There is no audio here — it was excluded from version control and deleted under
-the retention terms above. The corpus cannot be reconstructed from this
-repository, by design. What survives is the scenario design, the annotation
-guide, the evaluation harness and the recorded results, which is enough to
-repeat the study with new recordings and not enough to identify anyone who took
-part in this one.
+There is no audio here, and none of the original recordings can be recovered from
+this repository. It contains the code, the example schema, the sample master data,
+the evaluation tools and the reported results: enough to repeat the evaluation with
+your own recordings, and nothing that identifies anyone who took part in it.
